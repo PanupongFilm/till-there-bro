@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { ROOM_IDS } from "@/game/config";
 import type { ActionBody, GameState, RoomId } from "@/game/types";
 import { getLegalActions, toPlayerView } from "@/game/view";
 import {
@@ -49,7 +50,7 @@ describe("เลือกห้อง", () => {
   test("ไม่มีใครโหวตถือว่าเสมอทุกห้อง", () => {
     const state = next(next(toRoomVote(5)));
     expect(state.phase).toBe("ROOM_RESULT");
-    expect(state.closedVotes[1].tied).toHaveLength(5);
+    expect(state.closedVotes[1].tied).toEqual(ROOM_IDS);
   });
 
   test("ห้องร่องรอย: ได้คำใบ้แล้วเลือกใหม่ได้ครั้งเดียว", () => {

@@ -110,7 +110,7 @@ export const RULES = {
 2. วิญญาณร้ายเลือกห้องจริง 1 ห้องและห้องหลอก 1 ห้อง ซึ่งต้องไม่ซ้ำกัน
 3. ห้องที่เหลือ 3 ห้องเป็นห้องร่องรอย
 
-ห้องทั้งหมดคือ ห้องเรียน ห้องน้ำ ห้องสมุด ห้องพยาบาล และโรงยิม ถ้าผีเลือกไม่ทันเวลา ให้ระบบสุ่มแทน
+ห้องทั้งหมด 9 ห้องคือ ห้องเรียน ห้องน้ำ ห้องสมุด ห้องพยาบาล โรงยิม ห้องดนตรีไทย โรงอาหาร ห้องวิทยาศาสตร์ และดาดฟ้า ถ้าผีเลือกไม่ทันเวลา ให้ระบบสุ่มแทน
 
 ### Phase 1: สืบ 6 รอบ
 
@@ -336,7 +336,7 @@ type Action = ActionBody & { playerId: PlayerId; phaseId: string };
 | กลางคืน | ผู้มีแอ็กชันเห็นตัวเลือกของตัวเอง คนอื่นเห็นปุ่มยืนยันหลอกในหน้าตาเดียวกัน |
 | วิญญาณตอบ | ช่องกรอกแยกทีละคำเท่าจำนวนที่สุ่มได้ และช่องคำกระซิบ 1 คำ เห็นเฉพาะวิญญาณเด็ก |
 | อภิปราย | คำใบ้ทุกรอบที่ผ่านมา คำกระซิบที่เด็กมีของเห็นคนเดียว สถานะผู้เล่น และปุ่มเห่า หอน ไปนั่งข้าง ๆ ของหมา |
-| เลือกห้อง | ห้อง 5 ห้อง สถานะห้องที่ไปแล้ว และคะแนนโหวตหลังปิดโหวต |
+| เลือกห้อง | ห้อง 9 ห้อง สถานะห้องที่ไปแล้ว และคะแนนโหวตหลังปิดโหวต |
 | โหวตลงไห | รายชื่อผู้เล่นที่ยังโหวตได้ เปลี่ยนใจได้จนหมดเวลา |
 | สรุปผล | ผู้ชนะ บทของทุกคน ห้องจริง ห้องหลอก และรอบที่ผีป่วน |
 
@@ -344,7 +344,7 @@ type Action = ActionBody & { playerId: PlayerId; phaseId: string };
 
 ## Art ที่ต้องเจน
 
-เวอร์ชันแรกใช้ภาพ 18 ภาพ ระหว่างที่ภาพยังไม่ครบ ให้ Claude Code ใช้กล่องสีพร้อมชื่อไฟล์แทน เกมต้องเล่นได้โดยไม่ต้องรอภาพ
+เวอร์ชันแรกใช้ภาพ 22 ภาพ ระหว่างที่ภาพยังไม่ครบ ให้ Claude Code ใช้กล่องสีพร้อมชื่อไฟล์แทน เกมต้องเล่นได้โดยไม่ต้องรอภาพ
 
 ### สไตล์กลาง
 
@@ -370,7 +370,7 @@ simple readable shapes, no text, no letters, no logo, no watermark, no blood.
 | `roles/troublemaker.webp` | เด็กมีปัญหา | mischievous Thai student in a messy school uniform, sly grin, hiding a slingshot |
 | `roles/dog.webp` | หมาในโรงเรียน | scruffy brown Thai street dog sniffing the air, one ear up, funny suspicious look |
 
-### ห้อง 5 ภาพ
+### ห้อง 9 ภาพ
 
 แนวนอน 16:9 ส่งออก 1280×720 px ไม่มีคนในภาพ เว้นพื้นที่มืดด้านล่างไว้วางชื่อห้อง
 
@@ -381,6 +381,10 @@ simple readable shapes, no text, no letters, no logo, no watermark, no blood.
 | `rooms/library.webp` | ห้องสมุด | empty school library, tall shelves, one open book under a desk lamp |
 | `rooms/infirmary.webp` | ห้องพยาบาล | empty school infirmary, neat beds, half-drawn curtain, medicine cabinet |
 | `rooms/gym.webp` | โรงยิม | empty school gym, basketball hoop, single ball in a beam of light |
+| `rooms/music.webp` | ห้องดนตรีไทย | empty Thai music room, boat-shaped wooden xylophone, gong circle, drum, altar with candles |
+| `rooms/canteen.webp` | โรงอาหาร | empty school canteen, long tables, one metal food tray, single lit food stall |
+| `rooms/science.webp` | ห้องวิทยาศาสตร์ | empty science lab, long bench with test tubes and a burning lamp, model skeleton |
+| `rooms/rooftop.webp` | ดาดฟ้า | empty school rooftop, puddles reflecting the moon, white cloth on a line, lit stairway door |
 
 ห้ามทำภาพแยกสำหรับห้องจริงหรือห้องหลอก ทุกห้องต้องดูน่าสงสัยเท่ากัน แล้วใช้สีและข้อความจากโค้ดแสดงผลหลังเลือกห้อง
 

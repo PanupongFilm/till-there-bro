@@ -266,6 +266,8 @@ describe("คำใบ้", () => {
     [["ห้องสมุด", "เย็น"], "FORBIDDEN_NAME"],
     [["แถวโรงยิม", "เย็น"], "FORBIDDEN_NAME"],
     [["ห้อง", "สมุด"], "FORBIDDEN_NAME"],
+    [["ดาด", "ฟ้า"], "FORBIDDEN_NAME"],
+    [["โรงอาหาร", "เย็น"], "FORBIDDEN_NAME"],
     [["ห้องน\u0E49\u0E4D\u0E32", "เย็น"], "FORBIDDEN_NAME"],
     [["player-ghost", "เย็น"], "FORBIDDEN_NAME"],
     [["PLAYER-GHOST", "เย็น"], "FORBIDDEN_NAME"],

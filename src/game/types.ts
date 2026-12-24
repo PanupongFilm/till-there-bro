@@ -8,7 +8,16 @@ export type Role =
   | "TROUBLEMAKER"
   | "DOG";
 export type Side = "STUDENTS" | "GHOST" | "TROUBLEMAKER";
-export type RoomId = "CLASSROOM" | "RESTROOM" | "LIBRARY" | "INFIRMARY" | "GYM";
+export type RoomId =
+  | "CLASSROOM"
+  | "RESTROOM"
+  | "LIBRARY"
+  | "INFIRMARY"
+  | "GYM"
+  | "MUSIC_ROOM"
+  | "CANTEEN"
+  | "SCIENCE_LAB"
+  | "ROOFTOP";
 export type RoomKind = "REAL" | "DECOY" | "TRACE";
 
 export type Phase =

@@ -1,16 +1,20 @@
 import {
   Amphora,
   BookMarked,
+  CloudMoon,
   Cross,
   Dog,
   Ear,
   Flashlight,
+  FlaskConical,
   Ghost,
   Laugh,
   type LucideIcon,
+  Music,
   Presentation,
   Radio,
   Toilet,
+  UtensilsCrossed,
   Volleyball,
   Zap,
 } from "lucide-react";
@@ -33,6 +37,10 @@ export const ROOM_ICONS: Record<RoomId, LucideIcon> = {
   LIBRARY: BookMarked,
   INFIRMARY: Cross,
   GYM: Volleyball,
+  MUSIC_ROOM: Music,
+  CANTEEN: UtensilsCrossed,
+  SCIENCE_LAB: FlaskConical,
+  ROOFTOP: CloudMoon,
 };
 
 export const JAR_ICON = Amphora;

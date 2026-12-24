@@ -88,6 +88,10 @@ export const ROOM_NAMES: Record<RoomId, string> = {
   LIBRARY: "ห้องสมุด",
   INFIRMARY: "ห้องพยาบาล",
   GYM: "โรงยิม",
+  MUSIC_ROOM: "ห้องดนตรีไทย",
+  CANTEEN: "โรงอาหาร",
+  SCIENCE_LAB: "ห้องวิทยาศาสตร์",
+  ROOFTOP: "ดาดฟ้า",
 };
 
 export const ROOM_IDS = Object.keys(ROOM_NAMES) as RoomId[];

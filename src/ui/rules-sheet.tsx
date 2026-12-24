@@ -1,9 +1,10 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { ROLES as ROLE_IDS, RULES } from "@/game/config";
-import { ROLES } from "./copy";
-import { RolePortrait } from "./parts";
+import { ROLES as ROLE_IDS, ROOM_IDS, RULES } from "@/game/config";
+import { ROLES, ROOM_ART } from "./copy";
+import { ROOM_ICONS } from "./icons";
+import { Art, RolePortrait, roomName } from "./parts";
 import { Sheet } from "./sheet";
 
 export function RulesButton({ className, children = "กฎย่อ" }: { className: string; children?: ReactNode }) {
@@ -53,6 +54,18 @@ function Rules() {
           <li>ห้องหลอกอาจทำให้ 1 คนหลุดออกจากเกม แล้วเลือกใหม่ได้อีกครั้ง</li>
           <li>ห้องร่องรอยได้คำใบ้เพิ่ม 1 คำ เลือกใหม่ได้ครั้งเดียว</li>
           <li>จากนั้นโหวต 1 คนลงไห ถ้าเสมอให้โหวตใหม่ ถ้ายังเสมอระบบสุ่มให้</li>
+        </ul>
+      </section>
+      <section>
+        <h3 className="font-semibold text-lamp">ห้องทั้งหมด {ROOM_IDS.length} ห้อง</h3>
+        <p>วิญญาณร้ายเลือกห้องจริง 1 ห้องและห้องหลอก 1 ห้อง ที่เหลือเป็นห้องร่องรอย</p>
+        <ul className="mt-3 grid grid-cols-3 gap-x-2 gap-y-3">
+          {ROOM_IDS.map((id) => (
+            <li key={id} className="text-center text-sm leading-snug">
+              <Art file={ROOM_ART[id]} alt="" icon={ROOM_ICONS[id]} className="mb-1 aspect-[3/2] rounded-md" />
+              {roomName(id)}
+            </li>
+          ))}
         </ul>
       </section>
       <section>

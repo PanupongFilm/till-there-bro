@@ -64,6 +64,10 @@ export const ROOM_ART: Record<RoomId, string> = {
   LIBRARY: "rooms/library.webp",
   INFIRMARY: "rooms/infirmary.webp",
   GYM: "rooms/gym.webp",
+  MUSIC_ROOM: "rooms/music.webp",
+  CANTEEN: "rooms/canteen.webp",
+  SCIENCE_LAB: "rooms/science.webp",
+  ROOFTOP: "rooms/rooftop.webp",
 };
 
 export const ROOM_KINDS: Record<RoomKind, string> = {
