@@ -1,4 +1,4 @@
-import type { Role, RoomId, Side } from "./types";
+import type { Role, RoomId, Side, Timers } from "./types";
 
 /** ตัวเลขปรับสมดุลอยู่ที่นี่ที่เดียว */
 export const RULES = {
@@ -24,6 +24,8 @@ export const RULES = {
   rooms: { traceRetries: 1, decoyRetries: 1, minVotersAfterDecoy: 3 },
   votes: { revotes: 1, lastChances: 1 },
   bots: { minDelaySec: 1, maxDelaySec: 3 },
+  /** About how long the lost child types. Covers for rounds the ghost wrote. */
+  typing: { baseSec: 20, secPerWord: 5, spread: 0.2 },
   room: { codeLength: 5, maxNameLength: 20, offlineSec: 10, hostTimeoutSec: 30 },
   timersSec: {
     roleReveal: 20,
@@ -33,13 +35,33 @@ export const RULES = {
     night: 45,
     answer: 90,
     discuss: 120,
-    roomVote: 60,
+    vote: 60,
     traceNight: 30,
     traceHint: 60,
-    jarVote: 60,
     result: 10,
   },
 } as const;
+
+/** The times a host may change in the lobby, in seconds. The others are fixed. */
+export const TIMER_LIMITS: Record<keyof Timers, { min: number; max: number; step: number }> = {
+  roleReveal: { min: 10, max: 120, step: 10 },
+  question: { min: 30, max: 180, step: 15 },
+  review: { min: 10, max: 60, step: 10 },
+  night: { min: 30, max: 120, step: 15 },
+  answer: { min: 45, max: 240, step: 15 },
+  discuss: { min: 30, max: 600, step: 30 },
+  vote: { min: 30, max: 180, step: 15 },
+};
+
+export type TimerPreset = "FAST" | "NORMAL" | "SLOW";
+
+const { roleReveal, question, review, night, answer, discuss, vote } = RULES.timersSec;
+
+export const TIMER_PRESETS: Record<TimerPreset, Timers> = {
+  FAST: { roleReveal: 20, question: 45, review: 20, night: 30, answer: 75, discuss: 60, vote: 30 },
+  NORMAL: { roleReveal, question, review, night, answer, discuss, vote },
+  SLOW: { roleReveal: 30, question: 90, review: 30, night: 60, answer: 120, discuss: 180, vote: 90 },
+};
 
 export type PlayerCount = keyof typeof RULES.ghost.kidnapTargets;
 

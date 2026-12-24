@@ -1,5 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
+import { TIMER_PRESETS } from "@/game/config";
+import type { GameState, JamState } from "@/game/types";
 import { devToolsEnabled } from "@/server/env";
+import { timersSchema } from "@/server/http";
 import type { RoomView } from "@/server/room";
 import { type DevCommand, RoomService, type Ticket } from "@/server/service";
 import { MemoryRoomStore } from "@/server/store";
@@ -182,10 +185,9 @@ describe("หลุดกลางเกม", () => {
     expect((await view(ghost)).status).toBe("PLAYING");
   });
 
-  test("ยกเลิกได้เฉพาะเจ้าของห้องตอนเกมหยุดรอ แล้วกลับห้องรอ", async () => {
+  test("ตอนเกมหยุดรอ เจ้าของห้องคนใหม่ยกเลิกแล้วกลับห้องรอได้", async () => {
     const { people, child } = await startedGame();
     const [host] = people;
-    expect(await code(service.cancel(host.code, host.token))).toBe("GAME_NOT_OVER");
     const others = people.filter((p) => p !== child);
     await pollFor(15_000, others);
     const current = (await view(others[0])).hostId;
@@ -198,6 +200,190 @@ describe("หลุดกลางเกม", () => {
       others.find((p) => p.playerId === hostId)!.token,
     );
     expect(cancelled.view).toMatchObject({ status: "LOBBY", game: null });
+  });
+});
+
+describe("ตั้งเวลา", () => {
+  const custom = { ...TIMER_PRESETS.NORMAL, question: 90, discuss: 30 };
+  const secondsLeft = async (p: Ticket) => ((await view(p)).game!.phaseEndsAt! - now) / 1000;
+
+  test("เจ้าของห้องตั้งได้เฉพาะในห้องรอ และทุกคนเห็นค่าเดียวกัน", async () => {
+    const people = await lobby(5);
+    const [host, guest] = people;
+    expect((await view(guest)).timers).toEqual(TIMER_PRESETS.NORMAL);
+    expect(await code(service.setTimers(guest.code, guest.token, custom))).toBe("HOST_ONLY");
+    await service.setTimers(host.code, host.token, custom);
+    expect((await view(guest)).timers).toEqual(custom);
+    await service.start(host.code, host.token);
+    expect(await code(service.setTimers(host.code, host.token, custom))).toBe("GAME_STARTED");
+  });
+
+  test("เกมใช้เวลาที่ตั้งไว้ และเกมถัดไปในห้องเดิมใช้ต่อ", async () => {
+    const [host] = await lobby(5);
+    await service.setTimers(host.code, host.token, custom);
+    const seen: Record<string, number> = {};
+    for (let game = 0; game < 2; game++) {
+      await service.start(host.code, host.token);
+      for (let i = 0; i < 7; i++) {
+        seen[(await view(host)).game!.phase] = await secondsLeft(host);
+        await service.dev(host.code, host.token, { type: "SKIP_PHASE" });
+      }
+      expect(seen).toEqual({
+        ROLE_REVEAL: 20,
+        GHOST_SETUP: 45,
+        QUESTION: 90,
+        REVIEW: 20,
+        NIGHT: 45,
+        ANSWER: 90,
+        DISCUSS: 30,
+      });
+      await service.cancel(host.code, host.token);
+    }
+  });
+
+  test("รับเฉพาะเวลาในช่วงที่กำหนด", () => {
+    for (const preset of Object.values(TIMER_PRESETS)) {
+      expect(timersSchema.safeParse(preset).success).toBe(true);
+    }
+    for (const discuss of [0, 29, 601, 45.5, "60", null]) {
+      expect(timersSchema.safeParse({ ...custom, discuss }).success).toBe(false);
+    }
+    expect(timersSchema.safeParse({ discuss: 60 }).success).toBe(false);
+  });
+});
+
+describe("จบเกมกลางคัน", () => {
+  test("เจ้าของห้องจบได้ระหว่างเล่น ทุกคนกลับห้องรอเดิม แล้วเริ่มใหม่ได้", async () => {
+    const { people } = await startedGame();
+    const [host, friend] = people;
+    await pollFor(30_000, people);
+    expect(await code(service.cancel(host.code, friend.token))).toBe("HOST_ONLY");
+    await service.cancel(host.code, host.token);
+    const waiting = await view(friend);
+    expect(waiting).toMatchObject({ status: "LOBBY", game: null });
+    expect(waiting.members).toHaveLength(5);
+    const again = await service.start(host.code, host.token);
+    expect(again.view).toMatchObject({ gameNo: 2, game: { phase: "ROLE_REVEAL" } });
+  });
+});
+
+describe("คุยจบแล้วไปต่อ", () => {
+  /** Three people and two bots, at the start of the first discussion. */
+  async function discussion() {
+    const people = await lobby(3);
+    const [host] = people;
+    for (let i = 0; i < 2; i++) await service.addBot(host.code, host.token);
+    await service.start(host.code, host.token);
+    // No ghost moves by people, and bots may only jam, so nobody goes missing.
+    const stored = (await store.read(host.code))!;
+    stored.room.game!.ghost.kidnapsUsed = 1;
+    await store.write(stored.room, stored.version);
+    for (let i = 0; i < 6; i++) {
+      await service.dev(host.code, host.token, { type: "SKIP_PHASE" });
+    }
+    const { game } = await view(host);
+    expect(game!.phase).toBe("DISCUSS");
+    const ready = (p: Ticket, isReady = true) =>
+      service.setReady(p.code, p.token, game!.phaseId, isReady);
+    return { people, ready };
+  }
+
+  test("ไปต่อทันทีเมื่อคนจริงกดครบ ไม่รอบอท และเปลี่ยนใจได้", async () => {
+    const { people, ready } = await discussion();
+    const [a, b, c] = people;
+    expect((await view(a)).ready).toEqual({ isMe: false, count: 0, total: 3 });
+    await ready(a);
+    await ready(a);
+    expect((await ready(b)).view!.ready).toEqual({ isMe: true, count: 2, total: 3 });
+    await ready(a, false);
+    expect((await ready(c)).view!.game!.phase).toBe("DISCUSS");
+    const next = (await ready(a)).view!;
+    expect(next).toMatchObject({ ready: null, game: { phase: "QUESTION", round: 2 } });
+    expect(await code(ready(b))).toBe("STALE_PHASE");
+    expect(await code(service.setReady(a.code, a.token, next.game!.phaseId, true))).toBe(
+      "NOT_ALLOWED",
+    );
+  });
+
+  test("ไม่รอคนที่หลุดหรือถูกลัก", async () => {
+    const { people, ready } = await discussion();
+    const child = (await view(people[0])).game!.players.find((p) => p.isLostChild)!.id;
+    const here = people.find((p) => p.playerId === child)!;
+    const [taken, gone] = people.filter((p) => p !== here);
+    const stored = (await store.read(here.code))!;
+    stored.room.game!.players.find((p) => p.id === taken.playerId)!.kidnappedRound = 1;
+    await store.write(stored.room, stored.version);
+    expect(await code(ready(taken))).toBe("NOT_ALLOWED");
+    expect((await ready(here)).view!.ready).toEqual({ isMe: true, count: 1, total: 2 });
+    await pollFor(9_000, [here, taken]);
+    expect((await view(here)).game!.phase).toBe("DISCUSS");
+    await pollFor(6_000, [here, taken]);
+    expect((await view(here)).game!.phase).toBe("QUESTION");
+    expect((await view(gone)).status).toBe("PLAYING");
+  });
+});
+
+describe("ส่งคำใบ้แล้วไปต่อ", () => {
+  /** A game at the start of `phase`, after `change` was made to its state. */
+  async function gameAt(phase: "ANSWER" | "TRACE_HINT", change: (game: GameState) => void) {
+    const { people, child } = await startedGame();
+    const { room, version } = (await store.read(child.code))!;
+    const game = room.game!;
+    Object.assign(game, { phase, phaseSeq: 20, phaseEndsAt: now + 90_000 });
+    game.hideout = { real: "GYM", decoy: "LIBRARY" };
+    change(game);
+    room.phaseStartedAt = now;
+    await store.write(room, version);
+    const { phaseId } = (await view(child)).game!;
+    const send = (hints: string[][], whisper?: string) =>
+      service.act(child.code, child.token, phaseId, { type: "SUBMIT_HINTS", hints, whisper });
+    return { people, child, send };
+  }
+
+  const JAMMED: JamState = { mode: "REPLACE", hints: [["มืด", "เย็น"]] };
+  const round = (jam: JamState | null) => (game: GameState) => {
+    const questions = [{ id: "r1q1", text: "ได้กลิ่นอะไร" }];
+    const blank = { submissions: [], reserves: [], ghostMove: null, rescue: null, sniff: null };
+    const empty = { kidnapped: [], rescued: [], childHints: [], whisper: null, answers: null };
+    game.rounds = [
+      { round: 1, questions, wordCounts: [2], jam, whisperDelivered: false, ...blank, ...empty },
+    ];
+  };
+  const trace = (jam: JamState | null) => (game: GameState) => {
+    round(null)(game);
+    const visit = { jam, childHint: [], answer: null };
+    game.visits = [{ room: "CLASSROOM", kind: "TRACE", eliminated: null, trace: visit }];
+  };
+
+  test("วิญญาณเด็กส่งแล้วอภิปรายทันที", async () => {
+    const { people, send } = await gameAt("ANSWER", round(null));
+    await pollFor(6_000, people);
+    expect((await view(people[0])).game!.phase).toBe("ANSWER");
+    expect((await send([["ฝุ่น", "เก่า"]], "ลูกบอล")).view!.game!.phase).toBe("DISCUSS");
+  });
+
+  test("รอบที่ผีเขียนแทน ส่งแล้วยังรอราวเท่าเวลาพิมพ์ และคนอื่นไม่เห็นความต่าง", async () => {
+    const { people, child, send } = await gameAt("ANSWER", round(JAMMED));
+    const others = people.filter((p) => p !== child);
+    const hashes = () =>
+      Promise.all(others.map(async (p) => (await service.view(p.code, p.token)).hash));
+    const before = await hashes();
+    expect((await send([], "ลูกบอล")).view!.game!.phase).toBe("ANSWER");
+    expect(await hashes()).toEqual(before);
+    await pollFor(23_000, people);
+    expect((await view(child)).game!.phase).toBe("ANSWER");
+    await pollFor(15_000, people);
+    expect((await view(child)).game!.phase).toBe("DISCUSS");
+  });
+
+  test("ห้องร่องรอยใช้กฎเดียวกัน", async () => {
+    const plain = await gameAt("TRACE_HINT", trace(null));
+    expect((await plain.send([["ฝุ่น"]])).view!.game!.phase).toBe("ROOM_VOTE");
+    const jammed = await gameAt("TRACE_HINT", trace({ mode: "REPLACE", hints: [["มืด"]] }));
+    await pollFor(18_000, jammed.people);
+    expect((await view(jammed.child)).game!.phase).toBe("TRACE_HINT");
+    await pollFor(14_000, jammed.people);
+    expect((await view(jammed.child)).game!.phase).toBe("ROOM_VOTE");
   });
 });
 

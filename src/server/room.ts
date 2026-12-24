@@ -1,8 +1,9 @@
 import { botDelayMs, chooseBotAction } from "@/game/bots";
 import { RULES } from "@/game/config";
 import { advancePhase, applyAction, getPhaseId } from "@/game/engine";
-import { voters } from "@/game/rules";
-import type { GameState, PlayerId, PlayerView } from "@/game/types";
+import { randomInt } from "@/game/random";
+import { currentRound, isActive, voters } from "@/game/rules";
+import type { Action, GameState, PlayerId, PlayerView, Result, Timers } from "@/game/types";
 import { toPlayerView } from "@/game/view";
 
 export type Member = {
@@ -19,12 +20,16 @@ export type Room = {
   code: string;
   hostId: PlayerId;
   members: Member[];
+  /** For the next game. A running game keeps the times it started with. */
+  timers: Timers;
   game: GameState | null;
   /** Counts games in this room, since phase ids repeat in every game. */
   gameNo: number;
   phaseStartedAt: number;
   /** Bots that have had their turn in the current phase. */
   botsActed: PlayerId[];
+  /** Who is done with the current phase before its time is up. */
+  ready: PlayerId[];
   /** Set while the game waits for the lost child to come back. */
   pause: { remainingMs: number } | null;
 };
@@ -38,8 +43,11 @@ export type RoomView = {
   meId: PlayerId;
   hostId: PlayerId;
   members: { id: PlayerId; name: string; isBot: boolean; isConnected: boolean }[];
+  timers: Timers;
   /** Time left in the phase, only while paused. */
   pausedRemainingMs: number | null;
+  /** Who is done talking, out of everyone who can. Only during a discussion. */
+  ready: { isMe: boolean; count: number; total: number } | null;
   gameNo: number;
   game: PlayerView | null;
 };
@@ -72,8 +80,7 @@ export function tick(room: Room, seen: Seen, now: number): boolean {
 
   // Only the lost child stops the clock. Stopping it for the ghost would tell
   // everyone who the ghost is.
-  const childId = room.game.players.find((p) => p.role === "LOST_CHILD")!.id;
-  const child = room.members.find((m) => m.id === childId);
+  const child = room.members.find((m) => m.id === lostChildId(room.game!));
   if (child && !isConnected(child, seen, now)) {
     if (room.pause) return changed;
     const leftAt = Math.max(lastSeen(child, seen), room.phaseStartedAt);
@@ -88,7 +95,7 @@ export function tick(room: Room, seen: Seen, now: number): boolean {
 
   changed = runBots(room, now) || changed;
 
-  if (now >= room.game.phaseEndsAt!) {
+  if (now >= room.game.phaseEndsAt! || isDoneEarly(room, seen, now)) {
     room.game = advancePhase(room.game, now);
     startPhase(room, now);
     changed = true;
@@ -99,6 +106,74 @@ export function tick(room: Room, seen: Seen, now: number): boolean {
 export function startPhase(room: Room, now: number) {
   room.phaseStartedAt = now;
   room.botsActed = [];
+  room.ready = [];
+}
+
+/** Bots, taken players and people who dropped out never hold up a discussion. */
+function talkers(room: Room, seen: Seen, now: number): Member[] {
+  const active = new Set(room.game!.players.filter(isActive).map((p) => p.id));
+  return room.members.filter((m) => !m.isBot && active.has(m.id) && isConnected(m, seen, now));
+}
+
+function lostChildId(game: GameState): PlayerId {
+  return game.players.find((p) => p.role === "LOST_CHILD")!.id;
+}
+
+/** Applies an action, and notes when it was the last thing its phase needs. */
+export function play(room: Room, action: Action, now: number): Result {
+  const result = applyAction(room.game!, action, now);
+  if (!result.ok) return result;
+  room.game = result.state;
+  if (action.type === "SUBMIT_HINTS" && !room.ready.includes(action.playerId)) {
+    room.ready.push(action.playerId);
+  }
+  return result;
+}
+
+/** Other phases always run to the end: a short night would give roles away. */
+function isDoneEarly(room: Room, seen: Seen, now: number): boolean {
+  const game = room.game!;
+  const isSent = room.ready.includes(lostChildId(game));
+  switch (game.phase) {
+    case "DISCUSS": {
+      const people = talkers(room, seen, now);
+      return people.length > 0 && people.every((m) => room.ready.includes(m.id));
+    }
+    case "ANSWER": {
+      const { jam, wordCounts } = currentRound(game);
+      const words = wordCounts.reduce((sum, count) => sum + count, 0);
+      return isSent && (jam?.mode !== "REPLACE" || now >= typingEndsAt(room, words));
+    }
+    case "TRACE_HINT":
+      // With a hint by the ghost, there is nothing left for the child to send.
+      return game.visits.at(-1)!.trace!.jam?.mode === "REPLACE"
+        ? now >= typingEndsAt(room, RULES.hints.traceWords)
+        : isSent;
+    default:
+      return false;
+  }
+}
+
+/**
+ * When the ghost wrote the hints, the child has next to nothing to type. Ending
+ * the phase right away would tell everyone, so it waits about as long as usual.
+ */
+function typingEndsAt(room: Room, words: number): number {
+  const { baseSec, secPerWord, spread } = RULES.typing;
+  const usualMs = (baseSec + secPerWord * words) * 1000;
+  const source = { seed: `${room.game!.seed}|typing|${getPhaseId(room.game!)}`, rngCursor: 0 };
+  const offset = randomInt(source, 2 * spread * usualMs + 1) - spread * usualMs;
+  return room.phaseStartedAt + usualMs + offset;
+}
+
+function readyView(room: Room, seen: Seen, meId: PlayerId, now: number): RoomView["ready"] {
+  if (room.game?.phase !== "DISCUSS") return null;
+  const people = talkers(room, seen, now);
+  return {
+    isMe: room.ready.includes(meId),
+    count: people.filter((m) => room.ready.includes(m.id)).length,
+    total: people.length,
+  };
 }
 
 /** Hands the room to the next connected person when the host is gone. */
@@ -132,9 +207,7 @@ function runBots(room: Room, now: number): boolean {
     // Bots vote at random, so they leave the decision to people when they can.
     const isVote = body.type === "VOTE_ROOM" || body.type === "VOTE_JAR";
     if (isVote && hasHumanVoter(room)) continue;
-    const action = { ...body, playerId: bot.id, phaseId: getPhaseId(game) };
-    const result = applyAction(game, action, actsAt);
-    if (result.ok) room.game = result.state;
+    play(room, { ...body, playerId: bot.id, phaseId: getPhaseId(game) }, actsAt);
   }
   return changed;
 }
@@ -158,7 +231,9 @@ export function toRoomView(room: Room, seen: Seen, meId: PlayerId, now: number):
       isBot: m.isBot,
       isConnected: isConnected(m, seen, now),
     })),
+    timers: room.timers,
     pausedRemainingMs: pause?.remainingMs ?? null,
+    ready: readyView(room, seen, meId, now),
     gameNo: room.gameNo,
     game: game && toPlayerView(game, meId),
   };

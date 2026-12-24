@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { ROLES, ROOM_IDS } from "@/game/config";
-import type { ActionBody } from "@/game/types";
+import { ROLES, ROOM_IDS, TIMER_LIMITS } from "@/game/config";
+import type { ActionBody, Timers } from "@/game/types";
 import { RoomError } from "./errors";
 
 const headers = { "Cache-Control": "no-store" };
@@ -76,6 +76,18 @@ const actionBody = z.discriminatedUnion("type", [
 export const nameSchema = z.object({ name: z.string().max(200) });
 export const leaveSchema = z.object({ playerId: id.optional() });
 export const actionSchema = z.object({ phaseId: z.string().max(40), action: actionBody });
+export const readySchema = z.object({ phaseId: z.string().max(40), isReady: z.boolean() });
+const seconds = (key: keyof Timers) =>
+  z.number().int().min(TIMER_LIMITS[key].min).max(TIMER_LIMITS[key].max);
+export const timersSchema = z.object({
+  roleReveal: seconds("roleReveal"),
+  question: seconds("question"),
+  review: seconds("review"),
+  night: seconds("night"),
+  answer: seconds("answer"),
+  discuss: seconds("discuss"),
+  vote: seconds("vote"),
+}) satisfies z.ZodType<Timers>;
 export const devSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("ADD_BOTS"), total: z.number().int().min(1).max(8) }),
   z.object({

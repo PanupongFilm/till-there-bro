@@ -9,6 +9,7 @@ import { ConfirmButton } from "./confirm-button";
 import { GAME_TITLE } from "./copy";
 import { Avatar, Building, Button, ErrorText } from "./parts";
 import { RulesButton } from "./rules-sheet";
+import { TimeSettings } from "./time-settings";
 import type { SendResult } from "./use-room";
 
 type Props = {
@@ -116,6 +117,7 @@ export function Lobby({ room, send, onLeave }: Props) {
             </span>
           </button>
         )}
+        <TimeSettings timers={room.timers} isHost={isHost} send={send} />
       </section>
 
       <div className="sticky bottom-0 -mx-5 grid gap-2 bg-gradient-to-t from-pitch via-pitch/95 to-transparent px-5 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">

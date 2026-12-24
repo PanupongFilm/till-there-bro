@@ -46,10 +46,12 @@ type HintFormProps = {
   /** What the server already has, for someone returning on another phone. */
   saved?: { hints: string[][]; whisper: string };
   hasWhisper?: boolean;
-  /** Lets some rows stay empty. Those show up as "no signal". */
+  /** Lets some fields stay empty, after asking once. Empty rows show up as "no signal". */
   canBePartial?: boolean;
   submitLabel: string;
   sentLabel?: string;
+  /** What happens after sending. */
+  note?: string;
   onSubmit: (hints: string[][], whisper: string) => Promise<boolean>;
   error: string | null;
   isSending: boolean;
@@ -66,6 +68,7 @@ export function HintForm({
   canBePartial = false,
   submitLabel,
   sentLabel,
+  note,
   onSubmit,
   error,
   isSending,
@@ -79,6 +82,8 @@ export function HintForm({
   const [whisper, setWhisper] = useDraft(draftKey("whisper"), saved.whisper);
   const [sent, setSent] = useDraft(draftKey("sent"), "");
   const [problem, setProblem] = useState<string | null>(null);
+  /** The entries for which leaving some empty was pointed out. */
+  const [warned, setWarned] = useState("");
 
   const isForbidden = forbiddenNameCheck(game.players);
   const checkRow = (row: string[]): string | null => {
@@ -92,6 +97,11 @@ export function HintForm({
   const snapshot = JSON.stringify([words, whisper]);
   const isSent = sent === snapshot;
   const blankRows = words.filter((row) => row.every((word) => cleanText(word) === "")).length;
+  const blanks = [
+    blankRows > 0 && `คำใบ้ ${blankRows} ข้อ`,
+    hasWhisper && cleanText(whisper) === "" && "คำกระซิบ",
+  ].filter((text) => text !== false);
+  const isWarned = warned === snapshot && !isSent;
 
   async function submit(hints: string[][], secret: string) {
     if (await onSubmit(hints, secret)) setSent(snapshot);
@@ -106,6 +116,7 @@ export function HintForm({
     const first = problems.find((text) => text !== null) ?? null;
     setProblem(first);
     if (first) return;
+    if (canBePartial && blanks.length > 0 && !isWarned) return setWarned(snapshot);
     void submit(
       words.map((row) => (row.every((word) => cleanText(word) === "") ? [] : row)),
       whisper,
@@ -137,6 +148,15 @@ export function HintForm({
       onSubmit={(event) => {
         event.preventDefault();
         submitAll();
+      }}
+      onKeyDown={(event) => {
+        // Sending is final, so Enter on a phone keyboard only moves on.
+        if (event.key !== "Enter" || !(event.target instanceof HTMLInputElement)) return;
+        event.preventDefault();
+        const fields = [...event.currentTarget.querySelectorAll("input")];
+        const next = fields[fields.indexOf(event.target) + 1];
+        if (next) next.focus();
+        else event.target.blur();
       }}
     >
       {rows.map((row, r) => (
@@ -185,11 +205,13 @@ export function HintForm({
         </label>
       )}
       <p className="text-sm text-mist">{RULE_OF_WORDS}</p>
-      <ErrorText>{problem ?? error}</ErrorText>
-      <Button type="submit" disabled={isSending || isSent}>
-        {isSent && sentLabel ? sentLabel : submitLabel}
-        {canBePartial && blankRows > 0 && ` (ว่างอยู่ ${blankRows} ข้อ)`}
-      </Button>
+      <ErrorText>{problem ?? error ?? (isWarned ? `ยังไม่ได้ใส่${blanks.join(" และ")}` : null)}</ErrorText>
+      <div className="grid gap-1.5">
+        <Button type="submit" disabled={isSending || isSent}>
+          {isSent && sentLabel ? sentLabel : isWarned ? "กดอีกครั้งเพื่อส่งเลย" : submitLabel}
+        </Button>
+        {note && <p className="text-center text-sm text-mist">{note}</p>}
+      </div>
     </form>
   );
 }

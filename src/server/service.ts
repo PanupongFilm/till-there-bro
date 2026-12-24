@@ -1,9 +1,10 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
-import { RULES } from "@/game/config";
-import { applyAction, createGame } from "@/game/engine";
+import { RULES, TIMER_PRESETS } from "@/game/config";
+import { RULE_MESSAGES, createGame, getPhaseId } from "@/game/engine";
 import { pick } from "@/game/random";
+import { isActive } from "@/game/rules";
 import { cleanText, foldText, graphemes } from "@/game/text";
-import type { ActionBody, GameState, PlayerId, Role } from "@/game/types";
+import type { ActionBody, GameState, PlayerId, Role, Timers } from "@/game/types";
 import { RoomError } from "./errors";
 import { getRedis } from "./redis";
 import {
@@ -12,6 +13,7 @@ import {
   type RoomView,
   type Seen,
   isPlaying,
+  play,
   startPhase,
   tick,
   toRoomView,
@@ -38,7 +40,7 @@ export type DevCommand =
   | { type: "SKIP_PHASE" }
   | { type: "SKIP_TO_ROOMS" };
 
-type Context = { me: Member; now: number };
+type Context = { me: Member; now: number; seen: Seen };
 
 export class RoomService {
   constructor(
@@ -54,10 +56,12 @@ export class RoomService {
         code: newCode(),
         hostId: member.id,
         members: [member],
+        timers: TIMER_PRESETS.NORMAL,
         game: null,
         phaseStartedAt: now,
         gameNo: 0,
         botsActed: [],
+        ready: [],
         pause: null,
       };
       if (await this.store.create(room)) {
@@ -102,6 +106,14 @@ export class RoomService {
     });
   }
 
+  /** Lobby only, so nobody loses time in the middle of a phase. */
+  async setTimers(code: string, token: string, timers: Timers): Promise<Snapshot> {
+    return this.asHost(code, token, (room) => {
+      if (room.game) throw new RoomError("GAME_STARTED");
+      room.timers = timers;
+    });
+  }
+
   async start(code: string, token: string): Promise<Snapshot> {
     return this.asHost(code, token, (room, { now }) => {
       if (room.game) throw new RoomError("GAME_STARTED");
@@ -117,11 +129,10 @@ export class RoomService {
     });
   }
 
-  /** Back to the lobby, from a paused game or after the end. */
+  /** Back to the lobby with the same people, at any point of a game. */
   async cancel(code: string, token: string): Promise<Snapshot> {
     return this.asHost(code, token, (room) => {
       if (!room.game) throw new RoomError("GAME_NOT_STARTED");
-      if (isPlaying(room) && !room.pause) throw new RoomError("GAME_NOT_OVER");
       room.game = null;
       room.pause = null;
     });
@@ -133,12 +144,35 @@ export class RoomService {
     phaseId: string,
     body: ActionBody,
   ): Promise<Snapshot> {
-    return this.asMember(code, token, (room, { me, now }) => {
+    return this.asMember(code, token, (room, { me, now, seen }) => {
       if (!room.game) throw new RoomError("GAME_NOT_STARTED");
       if (room.pause) throw new RoomError("PAUSED");
-      const result = applyAction(room.game, { ...body, playerId: me.id, phaseId }, now);
+      const result = play(room, { ...body, playerId: me.id, phaseId }, now);
       if (!result.ok) throw new RoomError(result.error.code, result.error.message);
-      room.game = result.state;
+      tick(room, seen, now);
+    });
+  }
+
+  /** The discussion ends as soon as everyone who can talk is ready. */
+  async setReady(
+    code: string,
+    token: string,
+    phaseId: string,
+    isReady: boolean,
+  ): Promise<Snapshot> {
+    return this.asMember(code, token, (room, { me, now, seen }) => {
+      if (!room.game) throw new RoomError("GAME_NOT_STARTED");
+      if (room.pause) throw new RoomError("PAUSED");
+      if (phaseId !== getPhaseId(room.game)) {
+        throw new RoomError("STALE_PHASE", RULE_MESSAGES.STALE_PHASE);
+      }
+      const player = room.game.players.find((p) => p.id === me.id)!;
+      if (room.game.phase !== "DISCUSS" || !isActive(player)) {
+        throw new RoomError("NOT_ALLOWED", RULE_MESSAGES.NOT_ALLOWED);
+      }
+      room.ready = room.ready.filter((id) => id !== me.id);
+      if (isReady) room.ready.push(me.id);
+      tick(room, seen, now);
     });
   }
 
@@ -189,7 +223,7 @@ export class RoomService {
       code,
       (room, seen, now) => {
         const me = authenticate(room, token);
-        change?.(room, { me, now });
+        change?.(room, { me, now, seen });
         return () => snapshot(room, seen, me.id, now);
       },
       { token, readOnly: change === null },
@@ -238,7 +272,7 @@ function deal(room: Room, now: number, options: DealOptions = {}) {
   }
   const players = room.members.map(({ id, name }) => ({ id, name }));
   const seed = options.seed || randomBytes(16).toString("hex");
-  room.game = createGame(players, seed, now);
+  room.game = createGame(players, seed, now, { timers: room.timers });
   room.gameNo += 1;
   const childId = room.game.players.find((p) => p.role === "LOST_CHILD")!.id;
   const people = room.members.filter((m) => !m.isBot);

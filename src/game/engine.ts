@@ -4,6 +4,7 @@ import {
   ROLE_SIDE,
   ROOM_IDS,
   RULES,
+  TIMER_PRESETS,
 } from "./config";
 import { maskWord } from "./mask";
 import { pick, randomInt, shuffle } from "./random";
@@ -39,27 +40,26 @@ import type {
   RoomId,
   RuleErrorCode,
   Side,
+  Timers,
 } from "./types";
 
-const { timersSec } = RULES;
-
-const PHASE_SECONDS: Record<Exclude<Phase, "LOBBY" | "GAME_OVER">, number> = {
-  ROLE_REVEAL: timersSec.roleReveal,
-  GHOST_SETUP: timersSec.ghostSetup,
-  QUESTION: timersSec.question,
-  REVIEW: timersSec.review,
-  NIGHT: timersSec.night,
-  ANSWER: timersSec.answer,
-  DISCUSS: timersSec.discuss,
-  ROOM_VOTE: timersSec.roomVote,
-  ROOM_RESULT: timersSec.result,
-  TRACE_NIGHT: timersSec.traceNight,
-  TRACE_HINT: timersSec.traceHint,
-  JAR_VOTE: timersSec.jarVote,
-  JAR_RESULT: timersSec.result,
+const PHASE_TIMERS: Record<Exclude<Phase, "LOBBY" | "GAME_OVER">, keyof typeof RULES.timersSec> = {
+  ROLE_REVEAL: "roleReveal",
+  GHOST_SETUP: "ghostSetup",
+  QUESTION: "question",
+  REVIEW: "review",
+  NIGHT: "night",
+  ANSWER: "answer",
+  DISCUSS: "discuss",
+  ROOM_VOTE: "vote",
+  ROOM_RESULT: "result",
+  TRACE_NIGHT: "traceNight",
+  TRACE_HINT: "traceHint",
+  JAR_VOTE: "vote",
+  JAR_RESULT: "result",
 };
 
-const MESSAGES: Record<RuleErrorCode, string> = {
+export const RULE_MESSAGES: Record<RuleErrorCode, string> = {
   STALE_PHASE: "ช่วงนี้ผ่านไปแล้ว",
   PHASE_CLOSED: "หมดเวลาแล้ว",
   NOT_ALLOWED: "ตอนนี้ทำแบบนี้ไม่ได้",
@@ -81,7 +81,7 @@ export function createGame(
   players: Player[],
   seed: string,
   now: number,
-  options: { roles?: Record<PlayerId, Role> } = {},
+  options: { roles?: Record<PlayerId, Role>; timers?: Timers } = {},
 ): GameState {
   if (players.length < RULES.players.min || players.length > RULES.players.max) {
     throw new RangeError("Unsupported number of players");
@@ -107,6 +107,7 @@ export function createGame(
   const state: GameState = {
     seed,
     rngCursor: source.rngCursor,
+    timers: options.timers ?? TIMER_PRESETS.NORMAL,
     players: players.map(({ id, name }, index) => ({
       id,
       name,
@@ -143,7 +144,7 @@ export function getPhaseId(state: GameState): string {
 export function applyAction(state: GameState, action: Action, now: number): Result {
   const fail = (code: RuleErrorCode): Result => ({
     ok: false,
-    error: { code, message: MESSAGES[code] },
+    error: { code, message: RULE_MESSAGES[code] },
   });
   if (action.phaseId !== getPhaseId(state)) return fail("STALE_PHASE");
   if (state.phaseEndsAt !== null && now >= state.phaseEndsAt) return fail("PHASE_CLOSED");
@@ -254,7 +255,12 @@ export function advancePhase(state: GameState, now: number): GameState {
 function enter(state: GameState, phase: Exclude<Phase, "LOBBY">, now: number) {
   state.phase = phase;
   state.phaseSeq += 1;
-  state.phaseEndsAt = phase === "GAME_OVER" ? null : now + PHASE_SECONDS[phase] * 1000;
+  if (phase === "GAME_OVER") {
+    state.phaseEndsAt = null;
+    return;
+  }
+  const seconds = { ...RULES.timersSec, ...state.timers }[PHASE_TIMERS[phase]];
+  state.phaseEndsAt = now + seconds * 1000;
 }
 
 function startRound(state: GameState, now: number) {

@@ -1,5 +1,14 @@
-import { RULES } from "@/game/config";
-import type { JamMode, Phase, PlayerView, Role, RoomId, RoomKind, Side } from "@/game/types";
+import { RULES, type TimerPreset } from "@/game/config";
+import type {
+  JamMode,
+  Phase,
+  PlayerView,
+  Role,
+  RoomId,
+  RoomKind,
+  Side,
+  Timers,
+} from "@/game/types";
 
 export const GAME_TITLE = "เพื่อนที่หายไป";
 export const GAME_TAGLINE = "มีเพื่อนหายไปในอาคารเรียน และหนึ่งในกลุ่มที่ออกตามหาไม่ใช่คน";
@@ -107,6 +116,26 @@ export const PHASE_NAMES: Record<Phase, string> = {
   GAME_OVER: "จบเกม",
 };
 
+export const TIMER_NAMES: Record<keyof Timers, string> = {
+  roleReveal: "ดูบท",
+  question: "ตั้งคำถาม",
+  review: "คัดคำถาม",
+  night: "กลางคืน",
+  answer: "วิญญาณเด็กใบ้",
+  discuss: "อภิปราย",
+  vote: "โหวตแต่ละครั้ง",
+};
+
+export const TIMER_PRESET_NAMES: Record<TimerPreset, string> = {
+  FAST: "เร็ว",
+  NORMAL: "ปกติ",
+  SLOW: "สบาย ๆ",
+};
+
+export function formatTime(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
 /** One line under the header: what this player should do now. */
 export function taskFor(game: PlayerView): string {
   const { me } = game;
@@ -127,7 +156,7 @@ export function taskFor(game: PlayerView): string {
       return isChild ? "ปฏิเสธข้อที่ผิดกฎ ข้อที่เหลือจะใช้ต่อ" : "วิญญาณเด็กกำลังคัดคำถามที่ผิดกฎออก";
     case "NIGHT":
     case "TRACE_NIGHT":
-      return isChild ? "รอให้คืนนี้ผ่านไป" : "เลือก 1 อย่างแล้วกดยืนยัน อย่าให้ใครเห็นจอ";
+      return isChild ? "ยังไม่ต้องพิมพ์ ช่วงถัดไปจะมีช่องให้ใบ้" : "เลือก 1 อย่างแล้วกดยืนยัน อย่าให้ใครเห็นจอ";
     case "ANSWER":
       return isChild ? "ใบ้ให้ครบจำนวนคำ ห้ามใช้ชื่อคนหรือชื่อห้อง" : "วิญญาณเด็กกำลังส่งสัญญาณมา";
     case "DISCUSS":

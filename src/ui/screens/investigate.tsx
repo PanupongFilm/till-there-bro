@@ -174,7 +174,12 @@ function ChildAnswer({ mine }: { mine: ChildView }) {
         canBePartial
         autoSend
         submitLabel={isReplaced ? "ส่งคำกระซิบ" : "ส่งคำใบ้"}
-        sentLabel="ส่งแล้ว แก้ได้จนหมดเวลา"
+        sentLabel="ส่งแล้ว"
+        note={
+          isReplaced
+            ? "ส่งแล้วรออีกสักครู่ เพื่อนจะได้ไม่รู้ว่ารอบนี้ถูกป่วน"
+            : "ส่งแล้วไปช่วงอภิปรายทันที แก้ไม่ได้"
+        }
         onSubmit={(hints, whisper) => act({ type: "SUBMIT_HINTS", hints, whisper })}
         error={error}
         isSending={isSending}
@@ -200,7 +205,8 @@ export function TraceHint() {
           saved={{ hints: mine.draftHints, whisper: "" }}
           autoSend
           submitLabel="ทิ้งร่องรอย"
-          sentLabel="ส่งแล้ว แก้ได้จนหมดเวลา"
+          sentLabel="ส่งแล้ว"
+          note="ส่งแล้วไปต่อทันที แก้ไม่ได้"
           onSubmit={(hints) => act({ type: "SUBMIT_HINTS", hints })}
           error={error}
           isSending={isSending}
@@ -246,7 +252,28 @@ export function Discuss() {
       <PeekButton className="flex min-h-14 items-center justify-center gap-2 rounded-md border border-dashed border-seam bg-slab/85 px-4 font-semibold">
         บันทึกลับ (กดค้าง)
       </PeekButton>
+      <DoneTalking />
     </>
+  );
+}
+
+function DoneTalking() {
+  const { room, game, send } = useGame();
+  const [error, setError] = useState<string | null>(null);
+  if (!room.ready) return null;
+  const { isMe, count, total } = room.ready;
+  const toggle = async () =>
+    setError((await send("ready", { phaseId: game.phaseId, isReady: !isMe })).error);
+  return (
+    <div className="grid gap-1.5">
+      <ErrorText>{error}</ErrorText>
+      <Button tone={isMe ? "plain" : "lamp"} aria-pressed={isMe} onClick={toggle}>
+        {isMe ? "ขอคุยต่อ" : "คุยจบแล้ว ไปต่อ"}
+      </Button>
+      <p role="status" className="text-center text-sm text-mist">
+        พร้อมแล้ว {count} จาก {total} คน ครบเมื่อไรไปต่อทันที
+      </p>
+    </div>
   );
 }
 

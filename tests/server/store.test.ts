@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { describe, expect, test } from "vitest";
+import { TIMER_PRESETS } from "@/game/config";
 import type { Room } from "@/server/room";
 import { RoomService } from "@/server/service";
 import { toPlayerView } from "@/game/view";
@@ -9,10 +10,12 @@ const newRoom = (): Room => ({
   code: randomBytes(6).toString("hex"),
   hostId: "p1",
   members: [{ id: "p1", name: "123", tokenHash: "h", isBot: false, joinedAt: 1 }],
+  timers: TIMER_PRESETS.NORMAL,
   game: null,
   phaseStartedAt: 0,
   gameNo: 0,
   botsActed: [],
+  ready: [],
   pause: null,
 });
 

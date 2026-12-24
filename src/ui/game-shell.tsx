@@ -1,10 +1,11 @@
 "use client";
 
-import { BookOpen, Eye, ScrollText } from "lucide-react";
+import { BookOpen, Eye, Radio, ScrollText } from "lucide-react";
 import { type ComponentType, useEffect, useState } from "react";
 import type { Phase } from "@/game/types";
 import { ConfirmButton } from "./confirm-button";
-import { PHASE_NAMES, taskFor } from "./copy";
+import { PHASE_NAMES, formatTime, taskFor } from "./copy";
+import { EndGameButton } from "./end-game";
 import { useGame } from "./game-context";
 import { useNow } from "./hooks";
 import { LogSheet } from "./log-sheet";
@@ -104,7 +105,27 @@ function Header() {
       <p aria-live="polite" className="mt-1.5 leading-snug text-pretty text-bone/90">
         {taskFor(game)}
       </p>
+      <LostChild />
     </header>
+  );
+}
+
+/** Stays up all game, for anyone who missed it while roles were dealt. */
+function LostChild() {
+  const { game } = useGame();
+  if (game.phase === "ROLE_REVEAL" || game.phase === "GAME_OVER") return null;
+  const child = game.players.find((p) => p.isLostChild)!;
+  return (
+    <p className="mt-1 flex items-center gap-1.5 text-sm text-spirit">
+      <Radio className="size-4 shrink-0" aria-hidden />
+      {child.id === game.me.id ? (
+        "คุณคือวิญญาณเด็ก ห้ามพูดหรือทำท่าใบ้"
+      ) : (
+        <span className="truncate">
+          วิญญาณเด็กคือ <strong>{child.name}</strong>
+        </span>
+      )}
+    </p>
   );
 }
 
@@ -120,12 +141,13 @@ function Countdown() {
       aria-label={`เหลือ ${left} วินาที`}
       className={`shrink-0 text-4xl font-semibold tabular-nums ${isLast ? "last-seconds text-blood" : "text-lamp"}`}
     >
-      {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+      {formatTime(left)}
     </p>
   );
 }
 
 function Footer() {
+  const { room } = useGame();
   const [isLogOpen, setLogOpen] = useState(false);
   const item = "flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-xs text-mist active:text-bone";
   return (
@@ -142,6 +164,7 @@ function Footer() {
       <RulesButton className={item}>
         <BookOpen className="size-5" aria-hidden /> กฎย่อ
       </RulesButton>
+      {room.hostId === room.meId && <EndGameButton className={item} />}
       {isLogOpen && <LogSheet onClose={() => setLogOpen(false)} />}
     </nav>
   );

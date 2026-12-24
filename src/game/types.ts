@@ -151,9 +151,21 @@ export type ClosedVote = {
 
 export type GameResult = { winner: Side; winnerIds: PlayerId[] };
 
+/** Seconds for each phase that the host may change before a game. */
+export type Timers = {
+  roleReveal: number;
+  question: number;
+  review: number;
+  night: number;
+  answer: number;
+  discuss: number;
+  vote: number;
+};
+
 export type GameState = {
   seed: string;
   rngCursor: number;
+  timers: Timers;
   players: PlayerState[];
   phase: Phase;
   phaseSeq: number;
