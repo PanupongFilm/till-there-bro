@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useEffectEvent, useState } from "react";
+import { useState } from "react";
 import { RULES } from "@/game/config";
 import { forbiddenNameCheck } from "@/game/rules";
 import { cleanText, graphemes } from "@/game/text";
 import type { AnswerView, RoundView } from "@/game/types";
-import { useGame } from "./game-context";
+import { useGame, useLastCall } from "./game-context";
 import { useDraft } from "./hooks";
 import { Button, ErrorText } from "./parts";
 import { RULE_OF_WORDS } from "./secret";
@@ -74,7 +74,7 @@ export function HintForm({
   isSending,
   autoSend = false,
 }: HintFormProps) {
-  const { game, clockOffset, draftKey } = useGame();
+  const { game, draftKey } = useGame();
   const [words, setWords] = useDraft<string[][]>(
     draftKey("words"),
     rows.map((row, r) => Array.from({ length: row.wordCount }, (_, w) => saved.hints[r]?.[w] ?? "")),
@@ -123,21 +123,14 @@ export function HintForm({
     );
   }
 
-  const sendWhatIsReady = useEffectEvent(() => {
-    if (isSent || isSending) return;
+  useLastCall(() => {
+    if (!autoSend || isSent || isSending) return;
     const hints = words.map((row) => (checkRow(row) === null ? row : []));
     if (!canBePartial && hints.some((row) => row.length === 0)) return;
     const secret = whisper !== "" && checkRow([whisper]) === null ? whisper : "";
     if (hints.every((row) => row.length === 0) && secret === "") return;
     void submit(hints, secret);
   });
-  useEffect(() => {
-    if (!autoSend || !game.phaseEndsAt) return;
-    const wait = game.phaseEndsAt - (Date.now() + clockOffset) - 2500;
-    if (wait <= 0) return;
-    const timer = setTimeout(sendWhatIsReady, wait);
-    return () => clearTimeout(timer);
-  }, [autoSend, game.phaseEndsAt, clockOffset]);
 
   const field =
     "min-h-12 w-full min-w-0 rounded-md border border-spirit/40 bg-pitch/70 px-3 text-lg text-spirit placeholder:text-mist/50 focus:border-spirit focus:outline-none";

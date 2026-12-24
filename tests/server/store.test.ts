@@ -3,7 +3,6 @@ import { describe, expect, test } from "vitest";
 import { TIMER_PRESETS } from "@/game/config";
 import type { Room } from "@/server/room";
 import { RoomService } from "@/server/service";
-import { toPlayerView } from "@/game/view";
 import { STORES } from "./stores";
 
 const newRoom = (): Room => ({
@@ -78,10 +77,8 @@ describe.each(STORES)("RoomStore: %s", (_, createStore) => {
     // The lost child has no vote.
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(7);
     const { room } = (await store.read(host.code))!;
-    expect(Object.values(room.game!.vote!.votes)).toHaveLength(7);
-    for (const p of everyone) {
-      const view = toPlayerView(room.game!, p.playerId);
-      expect(view.me.vote).toBe(view.me.canVote ? "GYM" : null);
-    }
+    // The last vote closes the ballot.
+    expect(room.game!.phase).toBe("ROOM_RESULT");
+    expect(Object.values(room.game!.closedVotes[0].votes)).toEqual(Array(7).fill("GYM"));
   }, 30_000);
 });

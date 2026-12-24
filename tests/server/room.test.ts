@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { TIMER_PRESETS } from "@/game/config";
-import type { GameState, JamState } from "@/game/types";
+import type { GameState, JamState, RoomId } from "@/game/types";
 import { devToolsEnabled } from "@/server/env";
 import { timersSchema } from "@/server/http";
 import type { RoomView } from "@/server/room";
@@ -384,6 +384,55 @@ describe("ส่งคำใบ้แล้วไปต่อ", () => {
     expect((await view(jammed.child)).game!.phase).toBe("TRACE_HINT");
     await pollFor(14_000, jammed.people);
     expect((await view(jammed.child)).game!.phase).toBe("ROOM_VOTE");
+  });
+});
+
+describe("โหวตครบแล้วไปต่อ", () => {
+  async function roomVote() {
+    const { people, child } = await startedGame();
+    const [host] = people;
+    await service.dev(host.code, host.token, { type: "SKIP_TO_ROOMS" });
+    const others = people.filter((p) => p !== child);
+    const vote = async (p: Ticket, room: RoomId) => {
+      const { phaseId } = (await view(p)).game!;
+      return (await service.act(p.code, p.token, phaseId, { type: "VOTE_ROOM", room })).view!;
+    };
+    return { child, others, vote };
+  }
+
+  test("ปิดโหวตเมื่อคนสุดท้ายโหวต ก่อนหน้านั้นเปลี่ยนใจได้และเห็นแค่จำนวน", async () => {
+    const { child, others, vote } = await roomVote();
+    const [a, b, c, d] = others;
+    await vote(a, "GYM");
+    await vote(a, "LIBRARY");
+    await vote(b, "LIBRARY");
+    await vote(c, "LIBRARY");
+    const waiting = await view(child);
+    expect(waiting).toMatchObject({ ready: { isMe: false, count: 3, total: 4 } });
+    expect(waiting.game!.phase).toBe("ROOM_VOTE");
+    expect(waiting.game!.voteResults).toHaveLength(0);
+    const { game, ready } = await vote(d, "GYM");
+    expect(ready).toBeNull();
+    expect(game!.phase).toBe("ROOM_RESULT");
+    expect(game!.voteResults[0]).toMatchObject({ winner: "LIBRARY", counts: { LIBRARY: 3, GYM: 1 } });
+  });
+
+  test("คะแนนเสมอเปิดโหวตใหม่ และไม่รอคนที่หลุด", async () => {
+    const { child, others, vote } = await roomVote();
+    const [a, b, c, d] = others;
+    await vote(a, "GYM");
+    await vote(b, "GYM");
+    await vote(c, "LIBRARY");
+    const again = await vote(d, "LIBRARY");
+    expect(again).toMatchObject({ ready: { isMe: false, count: 0, total: 4 } });
+    expect(again.game).toMatchObject({ phase: "ROOM_VOTE", ballot: { ballot: 2 } });
+    await vote(a, "GYM");
+    await vote(b, "GYM");
+    await vote(c, "GYM");
+    await pollFor(9_000, [child, a, b, c]);
+    expect((await view(a)).game!.phase).toBe("ROOM_VOTE");
+    await pollFor(4_000, [child, a, b, c]);
+    expect((await view(a)).game!.phase).toBe("ROOM_RESULT");
   });
 });
 

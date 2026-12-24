@@ -170,7 +170,7 @@ export function taskFor(game: PlayerView): string {
     case "ROOM_VOTE":
       if (!me.canVote) return "คุณไม่มีสิทธิ์โหวตรอบนี้";
       if (game.isLastChance) return "โอกาสสุดท้าย ต้องเลือกให้ถูกห้อง";
-      return "แตะห้องที่คิดว่าเพื่อนอยู่ เปลี่ยนใจได้จนหมดเวลา";
+      return "แตะห้องที่คิดว่าเพื่อนอยู่ แล้วกดโหวต";
     case "ROOM_RESULT":
       return "ดูว่าหลังประตูมีอะไร";
     case "TRACE_HINT":
@@ -178,7 +178,7 @@ export function taskFor(game: PlayerView): string {
     case "JAR_VOTE":
       if (!me.canVote) return "คุณไม่มีสิทธิ์โหวตรอบนี้";
       if (game.isLastChance) return "โอกาสสุดท้าย จับวิญญาณร้ายให้ได้";
-      return "แตะคนที่คิดว่าเป็นวิญญาณร้าย เปลี่ยนใจได้จนหมดเวลา";
+      return "แตะคนที่คิดว่าเป็นวิญญาณร้าย แล้วกดโหวต";
     case "JAR_RESULT":
       return "ฝาไหปิดแล้ว";
     default:

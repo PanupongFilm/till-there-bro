@@ -105,7 +105,7 @@ function TimeForm({ saved, send, onDone }: { saved: Timers; send: Props["send"];
         </section>
       ))}
       <p className="text-sm text-mist">
-        ช่วงวิญญาณเด็กใบ้จบเมื่อส่งคำใบ้ ช่วงอภิปรายจบเมื่อทุกคนกด “คุยจบแล้ว” แต่ถ้าเลือกห้องผิดหรือโหวตเสมอ เกมจะยาวขึ้น
+        ช่วงวิญญาณเด็กใบ้ อภิปราย และโหวต จบก่อนเวลาเมื่อทุกคนกดครบ แต่ถ้าเลือกห้องผิดหรือโหวตเสมอ เกมจะยาวขึ้น
       </p>
       {/* Reaches over the padding of the sheet, so no row shows below the button. */}
       <div className="sticky -bottom-(--edge) -mx-5 -mb-(--edge) grid gap-2 border-t border-seam/60 bg-night px-5 pt-3 pb-(--edge) [--edge:max(1.5rem,env(safe-area-inset-bottom))]">

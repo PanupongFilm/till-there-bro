@@ -46,7 +46,7 @@ export type RoomView = {
   timers: Timers;
   /** Time left in the phase, only while paused. */
   pausedRemainingMs: number | null;
-  /** Who is done talking, out of everyone who can. Only during a discussion. */
+  /** Who is done, out of everyone the group waits for. Only while talking or voting. */
   ready: { isMe: boolean; count: number; total: number } | null;
   gameNo: number;
   game: PlayerView | null;
@@ -109,10 +109,20 @@ export function startPhase(room: Room, now: number) {
   room.ready = [];
 }
 
-/** Bots, taken players and people who dropped out never hold up a discussion. */
-function talkers(room: Room, seen: Seen, now: number): Member[] {
-  const active = new Set(room.game!.players.filter(isActive).map((p) => p.id));
-  return room.members.filter((m) => !m.isBot && active.has(m.id) && isConnected(m, seen, now));
+/**
+ * Who a discussion or a vote waits for, and who is done. Null in other phases.
+ * Bots, taken players and people who dropped out never hold up the group.
+ */
+function progress(room: Room, seen: Seen, now: number) {
+  const { phase, players, vote } = room.game!;
+  if (phase !== "DISCUSS" && !vote) return null;
+  const able = new Set((vote ? voters(room.game!) : players.filter(isActive)).map((p) => p.id));
+  // Bots vote only when no person can.
+  const isUpToBots = vote !== null && !hasHumanVoter(room);
+  const waitingFor = room.members
+    .filter((m) => m.isBot === isUpToBots && able.has(m.id) && isConnected(m, seen, now))
+    .map((m) => m.id);
+  return { waitingFor, done: new Set(vote ? Object.keys(vote.votes) : room.ready) };
 }
 
 function lostChildId(game: GameState): PlayerId {
@@ -135,9 +145,11 @@ function isDoneEarly(room: Room, seen: Seen, now: number): boolean {
   const game = room.game!;
   const isSent = room.ready.includes(lostChildId(game));
   switch (game.phase) {
-    case "DISCUSS": {
-      const people = talkers(room, seen, now);
-      return people.length > 0 && people.every((m) => room.ready.includes(m.id));
+    case "DISCUSS":
+    case "ROOM_VOTE":
+    case "JAR_VOTE": {
+      const { waitingFor, done } = progress(room, seen, now)!;
+      return waitingFor.length > 0 && waitingFor.every((id) => done.has(id));
     }
     case "ANSWER": {
       const { jam, wordCounts } = currentRound(game);
@@ -167,12 +179,13 @@ function typingEndsAt(room: Room, words: number): number {
 }
 
 function readyView(room: Room, seen: Seen, meId: PlayerId, now: number): RoomView["ready"] {
-  if (room.game?.phase !== "DISCUSS") return null;
-  const people = talkers(room, seen, now);
+  const current = room.game && progress(room, seen, now);
+  if (!current) return null;
+  const { waitingFor, done } = current;
   return {
-    isMe: room.ready.includes(meId),
-    count: people.filter((m) => room.ready.includes(m.id)).length,
-    total: people.length,
+    isMe: done.has(meId),
+    count: waitingFor.filter((id) => done.has(id)).length,
+    total: waitingFor.length,
   };
 }
 

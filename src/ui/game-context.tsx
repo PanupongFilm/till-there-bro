@@ -1,6 +1,14 @@
 "use client";
 
-import { type ReactNode, createContext, useContext, useMemo, useState } from "react";
+import {
+  type ReactNode,
+  createContext,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useState,
+} from "react";
 import type { ActionBody, PlayerId, PlayerView } from "@/game/types";
 import type { RoomView } from "@/server/room";
 import type { SendResult } from "./use-room";
@@ -49,6 +57,19 @@ export function useGame(): GameContextValue {
 }
 
 /** Sends one action in the current phase and keeps its error for display. */
+/** Runs shortly before time is up, while there is still time to send something. */
+export function useLastCall(run: () => void) {
+  const { game, clockOffset } = useGame();
+  const onLastCall = useEffectEvent(run);
+  useEffect(() => {
+    if (!game.phaseEndsAt) return;
+    const wait = game.phaseEndsAt - (Date.now() + clockOffset) - 2500;
+    if (wait <= 0) return;
+    const timer = setTimeout(onLastCall, wait);
+    return () => clearTimeout(timer);
+  }, [game.phaseEndsAt, clockOffset]);
+}
+
 export function useAction() {
   const { game, send } = useGame();
   const [error, setError] = useState<string | null>(null);

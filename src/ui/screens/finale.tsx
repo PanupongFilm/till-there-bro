@@ -3,24 +3,29 @@
 import { type ReactNode, useState } from "react";
 import type { RoomId, VoteResultView } from "@/game/types";
 import { ENDINGS, JAMS, ROLES, ROOM_ART, ROOM_KINDS } from "../copy";
-import { useAction, useGame } from "../game-context";
+import { useAction, useGame, useLastCall } from "../game-context";
 import { HintWords } from "../hints";
 import { JAR_ICON, ROLE_ICONS, ROOM_ICONS } from "../icons";
 import { Art, Button, ErrorText, Notice, PlayerChoices, RolePortrait, roomName } from "../parts";
 import { RoomGrid } from "../room-grid";
 
-/** Shows a tap at once, then follows the server. */
+/** A tap only marks a choice. The last vote ends the phase, so sending takes a button. */
 function useVote(toAction: (id: string) => Parameters<ReturnType<typeof useAction>["act"]>[0]) {
   const { game } = useGame();
-  const { act, error } = useAction();
-  const [pending, setPending] = useState<string | null>(null);
-  const vote = async (id: string) => {
-    setPending(id);
-    await act(toAction(id));
-    setPending(null);
+  const { act, error, isSending } = useAction();
+  const [marked, setMarked] = useState<string | null>(null);
+  const picked = marked ?? game.me.vote;
+  const isSent = picked !== null && picked === game.me.vote;
+  const send = () => {
+    if (picked !== null && !isSent && !isSending) void act(toAction(picked));
   };
-  return { picked: pending ?? game.me.vote, vote, error };
+  useLastCall(send);
+  return { picked, pick: setMarked, isSent, send, isSending, error };
 }
+
+type Vote = ReturnType<typeof useVote>;
+
+const markFor = ({ isSent }: Vote) => (isSent ? "โหวตแล้ว" : "เลือกไว้");
 
 function LastBallot({ nameOption }: { nameOption: (id: string) => string }) {
   const { game } = useGame();
@@ -33,25 +38,38 @@ function LastBallot({ nameOption }: { nameOption: (id: string) => string }) {
   );
 }
 
-function VoteStatus({ picked, nameOption }: { picked: string | null; nameOption: (id: string) => string }) {
-  const { game } = useGame();
-  if (!game.me.canVote) return <Notice>คุณไม่มีสิทธิ์โหวตครั้งนี้ รอดูผลไปด้วยกัน</Notice>;
+/** Stays above the footer, since the options are taller than most phones. */
+function VoteBar({ vote, nameOption }: { vote: Vote; nameOption: (id: string) => string }) {
+  const { room, game } = useGame();
+  const { picked, isSent, send, isSending, error } = vote;
+  const label =
+    picked === null
+      ? "แตะเลือกก่อน"
+      : isSent
+        ? `โหวต ${nameOption(picked)} แล้ว`
+        : `${game.me.vote ? "เปลี่ยนเป็น" : "โหวต"} ${nameOption(picked)}`;
   return (
-    <p role="status" className="text-center text-mist">
-      {picked ? (
-        <>
-          โหวต <strong className="text-lamp">{nameOption(picked)}</strong> แล้ว
-        </>
+    <div className="sticky bottom-[calc(3.5rem+env(safe-area-inset-bottom))] z-10 -mx-5 mt-auto grid gap-1.5 border-t border-seam/60 bg-pitch/95 px-5 py-3">
+      <ErrorText>{error}</ErrorText>
+      {game.me.canVote ? (
+        <Button disabled={picked === null || isSent || isSending} onClick={send}>
+          {label}
+        </Button>
       ) : (
-        "ยังไม่ได้โหวต"
+        <p className="text-center">คุณไม่มีสิทธิ์โหวตครั้งนี้ รอดูผลไปด้วยกัน</p>
       )}
-    </p>
+      {room.ready && (
+        <p role="status" className="text-center text-sm text-mist">
+          โหวตแล้ว {room.ready.count} จาก {room.ready.total} คน ครบเมื่อไรเปิดผลทันที
+        </p>
+      )}
+    </div>
   );
 }
 
 export function RoomVote() {
   const { game } = useGame();
-  const { picked, vote, error } = useVote((id) => ({ type: "VOTE_ROOM", room: id as RoomId }));
+  const vote = useVote((id) => ({ type: "VOTE_ROOM", room: id as RoomId }));
   const traces = game.visits.filter((visit) => visit.traceHint);
   const visited = Object.fromEntries(game.rooms.flatMap((r) => (r.visited ? [[r.id, r.visited]] : [])));
   return (
@@ -65,12 +83,11 @@ export function RoomVote() {
       ))}
       <RoomGrid
         rooms={game.rooms.map((r) => r.id)}
-        marks={picked ? { [picked]: "โหวตแล้ว" } : {}}
+        marks={vote.picked ? { [vote.picked]: markFor(vote) } : {}}
         visited={visited}
-        onPick={game.me.canVote ? vote : undefined}
+        onPick={game.me.canVote ? vote.pick : undefined}
       />
-      <ErrorText>{error}</ErrorText>
-      <VoteStatus picked={picked} nameOption={roomName} />
+      <VoteBar vote={vote} nameOption={roomName} />
     </>
   );
 }
@@ -136,7 +153,7 @@ export function RoomResult() {
 
 export function JarVote() {
   const { game, order, nameOf } = useGame();
-  const { picked, vote, error } = useVote((id) => ({ type: "VOTE_JAR", target: id }));
+  const vote = useVote((id) => ({ type: "VOTE_JAR", target: id }));
   const options = game.ballot?.options ?? [];
   return (
     <>
@@ -149,12 +166,11 @@ export function JarVote() {
           isDisabled: !game.me.canVote,
         }))}
         order={order}
-        selected={picked ? [picked] : []}
-        onPick={vote}
-        mark="ลงไห"
+        selected={vote.picked ? [vote.picked] : []}
+        onPick={vote.pick}
+        mark={markFor(vote)}
       />
-      <ErrorText>{error}</ErrorText>
-      <VoteStatus picked={picked} nameOption={nameOf} />
+      <VoteBar vote={vote} nameOption={nameOf} />
     </>
   );
 }
