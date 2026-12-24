@@ -88,7 +88,7 @@ export function checkWord(state: GameState, raw: string): Checked<string> {
   if (length === 0 || length > RULES.hints.maxGraphemesPerWord || /\s/.test(word)) {
     return { ok: false, code: "INVALID_WORD" };
   }
-  if (hasForbiddenName(state, [word])) return { ok: false, code: "FORBIDDEN_NAME" };
+  if (forbiddenNameCheck(state.players)([word])) return { ok: false, code: "FORBIDDEN_NAME" };
   return { ok: true, value: word };
 }
 
@@ -100,6 +100,7 @@ export function checkHints(
   allowBlank: boolean,
 ): Checked<string[][]> {
   if (hints.length !== wordCounts.length) return { ok: false, code: "WRONG_WORD_COUNT" };
+  const isForbidden = forbiddenNameCheck(state.players);
   const cleaned: string[][] = [];
   for (const [index, words] of hints.entries()) {
     if (allowBlank && words.length === 0) {
@@ -113,21 +114,34 @@ export function checkHints(
       if (!word.ok) return word;
       hint.push(word.value);
     }
-    if (hasForbiddenName(state, hint)) return { ok: false, code: "FORBIDDEN_NAME" };
+    if (isForbidden(hint)) return { ok: false, code: "FORBIDDEN_NAME" };
     cleaned.push(hint);
   }
   return { ok: true, value: cleaned };
 }
 
-function hasForbiddenName(state: GameState, words: string[]): boolean {
-  const folded = words.map(foldText);
-  const joined = folded.join("");
-  if (Object.values(ROOM_NAMES).some((name) => joined.includes(foldText(name)))) return true;
-  return state.players.some((player) => {
-    const name = foldText(player.name).replace(/\s+/g, "");
-    if (name === "") return false;
-    if (joined === name) return true;
+const FOLDED_ROOMS = Object.values(ROOM_NAMES).map(foldText);
+
+/**
+ * Returns a check for one hint, which also catches names split across its word
+ * boxes. The names are prepared once because bots test many words at a time.
+ */
+export function forbiddenNameCheck(players: readonly { name: string }[]) {
+  const names = players
+    .map((player) => foldText(player.name).replace(/\s+/g, ""))
+    .filter((name) => name !== "")
     // A one-letter nickname would otherwise ban almost every word.
-    return graphemes(name).length > 1 && folded.some((word) => word.includes(name));
-  });
+    .map((name) => ({ name, matchInside: graphemes(name).length > 1 }));
+
+  return (words: string[]): boolean => {
+    const folded = words.map(foldText);
+    const joined = folded.join("");
+    return (
+      FOLDED_ROOMS.some((room) => joined.includes(room)) ||
+      names.some(
+        ({ name, matchInside }) =>
+          joined === name || (matchInside && folded.some((word) => word.includes(name))),
+      )
+    );
+  };
 }

@@ -8,7 +8,8 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "simulate": "vitest run tests/simulation --silent=false"
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1",

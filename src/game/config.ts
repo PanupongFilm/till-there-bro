@@ -23,6 +23,7 @@ export const RULES = {
   athlete: { rescues: 1, escapeRolls: [2, 4], escapeDie: 4 },
   rooms: { traceRetries: 1, decoyRetries: 1, minVotersAfterDecoy: 3 },
   votes: { revotes: 1, lastChances: 1 },
+  bots: { minDelaySec: 1, maxDelaySec: 3 },
   timersSec: {
     roleReveal: 20,
     ghostSetup: 45,

@@ -64,13 +64,7 @@ describe("ใครเห็นอะไรก่อนเกมจบ", () => {
   });
 });
 
-describe("เล่นสุ่มจนจบ", () => {
-  test.each([5, 6, 7, 8] as PlayerCount[])("%i คน: ทุกแอ็กชันใน getLegalActions ใช้ได้จริง", (count) => {
-    for (let i = 0; i < 100; i++) {
-      expect(playRandomGame(count, `play-${i}`).result).not.toBeNull();
-    }
-  });
-
+describe("เล่นซ้ำ", () => {
   test("seed และแอ็กชันเดิมให้ผลเหมือนเดิม และ state แปลงเป็น JSON ได้ครบ", () => {
     for (const count of [5, 8] as PlayerCount[]) {
       const first = playRandomGame(count, "replay");

@@ -1,18 +1,16 @@
 import { ROLE_COUNTS, type PlayerCount } from "@/game/config";
 import { advancePhase, applyAction, createGame, getPhaseId } from "@/game/engine";
-import { randomInt, shuffle } from "@/game/random";
 import type {
   ActionBody,
   GameState,
-  LegalAction,
   Phase,
   PlayerId,
-  PlayerView,
   Role,
   RoomId,
   RuleErrorCode,
 } from "@/game/types";
-import { getLegalActions, toPlayerView } from "@/game/view";
+import { toPlayerView } from "@/game/view";
+import { playBotGame } from "../simulation/play";
 
 export const NOW = 1_000_000;
 
@@ -120,82 +118,11 @@ export function findSeed(check: (seed: string) => boolean): string {
   throw new Error("No seed matched");
 }
 
-const WORDS = ["เงียบ", "เย็น", "ไม้", "แสง", "กลิ่น", "เสียงดัง", "น้ำแข็ง"];
-
-/** Turns a legal action into a concrete random one. */
-export function randomBody(
-  rng: { seed: string; rngCursor: number },
-  legal: LegalAction,
-  view: PlayerView,
-): ActionBody {
-  const one = <T>(items: readonly T[]) => items[randomInt(rng, items.length)];
-  const hints = (counts: number[]) =>
-    counts.map((n) => Array.from({ length: n }, () => one(WORDS)));
-  switch (legal.type) {
-    case "CHOOSE_HIDEOUT": {
-      const [real, decoy] = shuffle(rng, legal.rooms);
-      return { type: "CHOOSE_HIDEOUT", real, decoy };
-    }
-    case "SUBMIT_QUESTION":
-      return {
-        type: "SUBMIT_QUESTION",
-        text: `คำถาม ${view.round} ${view.me.id}`,
-        pin: legal.canPin && randomInt(rng, 2) === 0,
-      };
-    case "REJECT_QUESTION":
-      return { type: "REJECT_QUESTION", questionId: one(legal.questionIds) };
-    case "KIDNAP":
-      return {
-        type: "KIDNAP",
-        targets: shuffle(rng, legal.targets).slice(0, 1 + randomInt(rng, legal.maxTargets)),
-      };
-    case "JAM": {
-      const mode = one(legal.modes);
-      if (mode === "OPPOSITE") return { type: "JAM", jam: { mode } };
-      return { type: "JAM", jam: { mode, hints: hints(legal.wordCounts) } };
-    }
-    case "RESCUE":
-      return { type: "RESCUE", target: one(legal.targets) };
-    case "SNIFF": {
-      const [a, b] = shuffle(rng, legal.targets);
-      return { type: "SNIFF", targets: [a, b] };
-    }
-    case "SUBMIT_HINTS":
-      return {
-        type: "SUBMIT_HINTS",
-        hints: hints(legal.wordCounts),
-        ...(legal.canWhisper ? { whisper: one(WORDS) } : {}),
-      };
-    case "DOG_SIGNAL":
-      return { type: "DOG_SIGNAL", signal: "SIT", target: one(legal.targets) };
-    case "VOTE_ROOM":
-      return { type: "VOTE_ROOM", room: one(legal.rooms) };
-    case "VOTE_JAR":
-      return { type: "VOTE_JAR", target: one(legal.targets) };
-  }
-}
-
-/** Plays one random game and reports every state it passes through. */
+/** Plays one bot game with fixed roles and reports every state it passes through. */
 export function playRandomGame(
   count: PlayerCount,
   seed: string,
-  onState: (state: GameState) => void = () => {},
+  onState?: (state: GameState) => void,
 ): GameState {
-  const rng = { seed: `driver-${seed}`, rngCursor: 0 };
-  let state = newGame(count, seed);
-  onState(state);
-  for (let step = 0; state.phase !== "GAME_OVER"; step++) {
-    if (step > 100) throw new Error(`Game ${seed} did not finish`);
-    for (const player of state.players) {
-      const view = toPlayerView(state, player.id);
-      const legal = getLegalActions(view);
-      if (legal.length === 0 || randomInt(rng, 4) === 0) continue;
-      const choice = legal[randomInt(rng, legal.length)];
-      state = act(state, player.id, randomBody(rng, choice, view));
-      onState(state);
-    }
-    state = next(state);
-    onState(state);
-  }
-  return state;
+  return playBotGame(newGame(count, seed), { onState });
 }
