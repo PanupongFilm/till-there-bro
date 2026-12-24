@@ -5,7 +5,8 @@ export function getRedis(): Redis | null {
   const url = process.env.KV_REST_API_URL;
   const token = process.env.KV_REST_API_TOKEN;
   if (!url || !token) return null;
-  return new Redis({ url, token });
+  // Replies stay raw text, so a nickname like "123" never turns into a number.
+  return new Redis({ url, token, automaticDeserialization: false });
 }
 
 /** Production and preview share one free database, so keys carry the environment. */
