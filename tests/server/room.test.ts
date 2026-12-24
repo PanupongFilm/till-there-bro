@@ -221,6 +221,53 @@ describe("บอท", () => {
     expect(again.view).toMatchObject({ status: "PLAYING", game: { phase: "ROLE_REVEAL" } });
   });
 
+  test("เจ้าของห้องเพิ่มได้ทีละตัวจนครบ 8 คน เอาออกได้ และเพิ่มหลังเริ่มเกมไม่ได้", async () => {
+    const [host, friend] = await lobby(2);
+    const add = () => service.addBot(host.code, host.token);
+    expect(await code(service.addBot(host.code, friend.token))).toBe("HOST_ONLY");
+    const [bot] = (await add()).view!.members.filter((m) => m.isBot);
+    await add();
+    await service.leave(host.code, host.token, bot.id);
+    let current = await add();
+    for (let i = 0; i < 4; i++) current = await add();
+    expect(current.view!.members).toHaveLength(8);
+    expect(new Set(current.view!.members.map((m) => m.name)).size).toBe(8);
+    expect(await code(add())).toBe("ROOM_FULL");
+    await service.leave(host.code, host.token, current.view!.members.at(-1)!.id);
+    await service.start(host.code, host.token);
+    expect(await code(add())).toBe("GAME_STARTED");
+  });
+
+  test("วิญญาณเด็กเป็นคนจริงเสมอ และหมุนเวียนกันได้", async () => {
+    const children = new Set<string>();
+    for (let i = 0; i < 30; i++) {
+      const [host, friend] = await lobby(2);
+      for (let n = 0; n < 6; n++) await service.addBot(host.code, host.token);
+      const { view: started } = await service.start(host.code, host.token);
+      const child = started!.game!.players.find((p) => p.isLostChild)!;
+      expect([host.playerId, friend.playerId]).toContain(child.id);
+      children.add(child.name);
+      const { room } = (await store.read(host.code))!;
+      expect(new Set(room.game!.players.map((p) => p.role)).size).toBe(7);
+    }
+    expect(children.size).toBe(2);
+  });
+
+  test("ไม่โหวตถ้ายังมีคนจริงโหวตได้", async () => {
+    const [host] = await lobby(1);
+    const dev = (command: DevCommand) => service.dev(host.code, host.token, command);
+    await dev({ type: "ADD_BOTS", total: 5 });
+    await dev({ type: "START", role: "GHOST", seed: "votes" });
+    const { game } = (await dev({ type: "SKIP_TO_ROOMS" })).view!;
+    await service.act(host.code, host.token, game!.phaseId, { type: "VOTE_ROOM", room: "GYM" });
+    await pollFor(61_000, [host]);
+    const { room } = (await store.read(host.code))!;
+    expect(room.game!.closedVotes[0]).toMatchObject({
+      votes: { [host.playerId]: "GYM" },
+      winner: "GYM",
+    });
+  });
+
   test("รอ 1–3 วินาทีก่อนทำแอ็กชัน", async () => {
     const [host] = await lobby(1);
     await service.dev(host.code, host.token, { type: "ADD_BOTS", total: 5 });

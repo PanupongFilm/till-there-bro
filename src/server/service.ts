@@ -1,8 +1,9 @@
 import { createHash, randomBytes, randomInt } from "node:crypto";
 import { RULES } from "@/game/config";
 import { applyAction, createGame } from "@/game/engine";
+import { pick } from "@/game/random";
 import { cleanText, foldText, graphemes } from "@/game/text";
-import type { ActionBody, PlayerId, Role } from "@/game/types";
+import type { ActionBody, GameState, PlayerId, Role } from "@/game/types";
 import { RoomError } from "./errors";
 import { getRedis } from "./redis";
 import {
@@ -89,6 +90,15 @@ export class RoomService {
         return () => null;
       }
       return () => snapshot(room, seen, me.id, now);
+    });
+  }
+
+  /** Fills one empty seat. Lobby only. */
+  async addBot(code: string, token: string): Promise<Snapshot> {
+    return this.asHost(code, token, (room, { now }) => {
+      if (room.game) throw new RoomError("GAME_STARTED");
+      if (room.members.length >= RULES.players.max) throw new RoomError("ROOM_FULL");
+      addBots(room, room.members.length + 1, now);
     });
   }
 
@@ -230,15 +240,24 @@ function deal(room: Room, now: number, options: DealOptions = {}) {
   const seed = options.seed || randomBytes(16).toString("hex");
   room.game = createGame(players, seed, now);
   room.gameNo += 1;
-  if (options.role) {
-    // Trade cards with whoever drew the wanted role.
-    const mine = room.game.players.find((p) => p.id === options.playerId)!;
-    const holder = room.game.players.find((p) => p.role === options.role);
-    if (!holder) throw new RoomError("INVALID_REQUEST");
-    [mine.role, holder.role] = [holder.role, mine.role];
+  const childId = room.game.players.find((p) => p.role === "LOST_CHILD")!.id;
+  const people = room.members.filter((m) => !m.isBot);
+  if (!people.some((m) => m.id === childId)) {
+    // A bot's hints are random words, which would leave nothing to work out.
+    const { id } = pick({ seed: `${seed}|child`, rngCursor: 0 }, people);
+    takeRole(room.game, id, "LOST_CHILD");
   }
+  if (options.role) takeRole(room.game, options.playerId!, options.role);
   room.pause = null;
   startPhase(room, now);
+}
+
+/** Trades cards with whoever drew the wanted role. */
+function takeRole(game: GameState, playerId: PlayerId, role: Role) {
+  const taker = game.players.find((p) => p.id === playerId)!;
+  const holder = game.players.find((p) => p.role === role);
+  if (!holder) throw new RoomError("INVALID_REQUEST");
+  [taker.role, holder.role] = [holder.role, taker.role];
 }
 
 function addBots(room: Room, total: number, now: number) {

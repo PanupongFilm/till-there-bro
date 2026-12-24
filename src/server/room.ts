@@ -1,6 +1,7 @@
 import { botDelayMs, chooseBotAction } from "@/game/bots";
 import { RULES } from "@/game/config";
 import { advancePhase, applyAction, getPhaseId } from "@/game/engine";
+import { voters } from "@/game/rules";
 import type { GameState, PlayerId, PlayerView } from "@/game/types";
 import { toPlayerView } from "@/game/view";
 
@@ -128,11 +129,19 @@ function runBots(room: Room, now: number): boolean {
     changed = true;
     const body = chooseBotAction(view, game.seed);
     if (!body) continue;
+    // Bots vote at random, so they leave the decision to people when they can.
+    const isVote = body.type === "VOTE_ROOM" || body.type === "VOTE_JAR";
+    if (isVote && hasHumanVoter(room)) continue;
     const action = { ...body, playerId: bot.id, phaseId: getPhaseId(game) };
     const result = applyAction(game, action, actsAt);
     if (result.ok) room.game = result.state;
   }
   return changed;
+}
+
+function hasHumanVoter(room: Room): boolean {
+  const bots = new Set(room.members.filter((m) => m.isBot).map((m) => m.id));
+  return voters(room.game!).some((p) => !bots.has(p.id));
 }
 
 /** Like `toPlayerView`: lists every field, so new room data stays private. */

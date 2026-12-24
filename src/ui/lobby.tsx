@@ -1,6 +1,6 @@
 "use client";
 
-import { Crown, Share2, UserMinus } from "lucide-react";
+import { Bot, Crown, Share2, UserMinus } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { useState } from "react";
 import { RULES } from "@/game/config";
@@ -21,6 +21,7 @@ export function Lobby({ room, send, onLeave }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [isCopied, setCopied] = useState(false);
   const [isStarting, setStarting] = useState(false);
+  const [isAddingBot, setAddingBot] = useState(false);
   const isHost = room.hostId === room.meId;
   const { min, max } = RULES.players;
   const missing = min - room.members.length;
@@ -42,6 +43,12 @@ export function Lobby({ room, send, onLeave }: Props) {
     setStarting(true);
     setError((await send("start")).error);
     setStarting(false);
+  }
+
+  async function addBot() {
+    setAddingBot(true);
+    setError((await send("bots")).error);
+    setAddingBot(false);
   }
 
   return (
@@ -95,6 +102,20 @@ export function Lobby({ room, send, onLeave }: Props) {
             </li>
           ))}
         </ul>
+        {isHost && room.members.length < max && (
+          <button
+            type="button"
+            disabled={isAddingBot}
+            onClick={addBot}
+            className="mt-3 flex min-h-14 w-full items-center gap-3 rounded-md border border-dashed border-seam px-3 py-2 text-left active:bg-slab-lit disabled:opacity-60"
+          >
+            <Bot className="size-6 shrink-0 text-lamp" aria-hidden />
+            <span>
+              <span className="block font-semibold">เพิ่มบอท</span>
+              <span className="block text-sm text-mist">ถามและใช้พลังได้ แต่ไม่คุยและไม่โหวต</span>
+            </span>
+          </button>
+        )}
       </section>
 
       <div className="sticky bottom-0 -mx-5 grid gap-2 bg-gradient-to-t from-pitch via-pitch/95 to-transparent px-5 pt-6 pb-[max(1rem,env(safe-area-inset-bottom))]">
