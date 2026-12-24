@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ROOM_IDS } from "@/game/config";
+import { ROLES, ROOM_IDS } from "@/game/config";
 import type { ActionBody } from "@/game/types";
 import { RoomError } from "./errors";
 
@@ -76,4 +76,14 @@ const actionBody = z.discriminatedUnion("type", [
 export const nameSchema = z.object({ name: z.string().max(200) });
 export const leaveSchema = z.object({ playerId: id.optional() });
 export const actionSchema = z.object({ phaseId: z.string().max(40), action: actionBody });
-export const botsSchema = z.object({ total: z.number().int().min(1).max(8) });
+export const devSchema = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("ADD_BOTS"), total: z.number().int().min(1).max(8) }),
+  z.object({
+    type: z.literal("START"),
+    role: z.enum(ROLES).optional(),
+    seed: z.string().max(80).optional(),
+  }),
+  z.object({ type: z.literal("SKIP_PHASE") }),
+  z.object({ type: z.literal("SKIP_TO_ROOMS") }),
+  z.object({ type: z.literal("STATE") }),
+]);

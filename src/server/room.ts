@@ -19,6 +19,8 @@ export type Room = {
   hostId: PlayerId;
   members: Member[];
   game: GameState | null;
+  /** Counts games in this room, since phase ids repeat in every game. */
+  gameNo: number;
   phaseStartedAt: number;
   /** Bots that have had their turn in the current phase. */
   botsActed: PlayerId[];
@@ -37,6 +39,7 @@ export type RoomView = {
   members: { id: PlayerId; name: string; isBot: boolean; isConnected: boolean }[];
   /** Time left in the phase, only while paused. */
   pausedRemainingMs: number | null;
+  gameNo: number;
   game: PlayerView | null;
 };
 
@@ -147,6 +150,7 @@ export function toRoomView(room: Room, seen: Seen, meId: PlayerId, now: number):
       isConnected: isConnected(m, seen, now),
     })),
     pausedRemainingMs: pause?.remainingMs ?? null,
+    gameNo: room.gameNo,
     game: game && toPlayerView(game, meId),
   };
 }

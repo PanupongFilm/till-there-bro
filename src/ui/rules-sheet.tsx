@@ -1,0 +1,71 @@
+"use client";
+
+import { type ReactNode, useState } from "react";
+import { RULES } from "@/game/config";
+import { ROLES } from "./copy";
+import { Sheet } from "./sheet";
+
+export function RulesButton({ className, children = "กฎย่อ" }: { className: string; children?: ReactNode }) {
+  const [isOpen, setOpen] = useState(false);
+  return (
+    <>
+      <button type="button" className={className} onClick={() => setOpen(true)}>
+        {children}
+      </button>
+      {isOpen && (
+        <Sheet title="กฎย่อ" onClose={() => setOpen(false)}>
+          <Rules />
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+function Rules() {
+  const { rounds, questions, hints } = RULES;
+  return (
+    <div className="grid gap-6">
+      <section>
+        <h3 className="font-semibold text-lamp">เป้าหมาย</h3>
+        <p>
+          หาห้องที่เพื่อนถูกซ่อน และโหวตวิญญาณร้ายลงไห ทำได้ทั้งสองอย่างฝั่งนักเรียนชนะ
+          ถ้าได้แค่อย่างเดียว มีโอกาสแก้ตัว 1 ครั้ง
+        </p>
+      </section>
+      <section>
+        <h3 className="font-semibold text-lamp">ช่วงสืบ {rounds} รอบ</h3>
+        <ol className="list-decimal space-y-1 pl-5">
+          <li>ส่งคำถามคนละ {questions.perPlayer} ข้อ ใช้จริงไม่เกิน {questions.maxPerRound} ข้อ</li>
+          <li>กลางคืน แต่ละบทแอบใช้ความสามารถ</li>
+          <li>วิญญาณเด็กใบ้ข้อละ {hints.minWords}–{hints.maxWords} คำ ตัวอักษรบางส่วนจะหายไป</li>
+          <li>คุยกันว่าหมายถึงอะไร วิญญาณร้ายอาจป่วนคำใบ้ได้</li>
+        </ol>
+      </section>
+      <section>
+        <h3 className="font-semibold text-lamp">คำถามที่ห้ามถาม</h3>
+        <p>คำถามใช่หรือไม่ คำถามที่มีตัวเลือกให้ คำถามที่ซ้ำรอบก่อน และการถามชื่อ นามสกุล หรือที่นั่ง</p>
+      </section>
+      <section>
+        <h3 className="font-semibold text-lamp">ช่วงตัดสิน</h3>
+        <ul className="list-disc space-y-1 pl-5">
+          <li>โหวตห้องที่จะไป ห้องจริงคือเจอเพื่อน</li>
+          <li>ห้องหลอกอาจทำให้ 1 คนหลุดออกจากเกม แล้วเลือกใหม่ได้อีกครั้ง</li>
+          <li>ห้องร่องรอยได้คำใบ้เพิ่ม 1 คำ เลือกใหม่ได้ครั้งเดียว</li>
+          <li>จากนั้นโหวต 1 คนลงไห ถ้าเสมอให้โหวตใหม่ ถ้ายังเสมอระบบสุ่มให้</li>
+        </ul>
+      </section>
+      <section>
+        <h3 className="mb-1 font-semibold text-lamp">บทบาท</h3>
+        <dl className="divide-y divide-seam/60">
+          {Object.values(ROLES).map((role) => (
+            <div key={role.name} className="py-2.5">
+              <dt className="font-semibold">{role.name}</dt>
+              <dd className="text-mist">{role.ability}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-2 text-sm text-mist">เด็กมีปัญหามีเมื่อเล่น 7 คนขึ้นไป หมามีเมื่อเล่นครบ 8 คน</p>
+      </section>
+    </div>
+  );
+}

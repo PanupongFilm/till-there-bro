@@ -11,6 +11,7 @@ const newRoom = (): Room => ({
   members: [{ id: "p1", name: "123", tokenHash: "h", isBot: false, joinedAt: 1 }],
   game: null,
   phaseStartedAt: 0,
+  gameNo: 0,
   botsActed: [],
   pause: null,
 });

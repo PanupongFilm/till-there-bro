@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { chooseBotAction } from "@/game/bots";
 import { POST as actionRoute } from "@/app/api/rooms/[code]/action/route";
-import { POST as botsRoute } from "@/app/api/rooms/[code]/bots/route";
+import { POST as devRoute } from "@/app/api/rooms/[code]/dev/route";
 import { POST as joinRoute } from "@/app/api/rooms/[code]/join/route";
 import { POST as startRoute } from "@/app/api/rooms/[code]/start/route";
 import { GET as viewRoute } from "@/app/api/rooms/[code]/view/route";
@@ -143,7 +143,7 @@ describe("คำขอที่ผิด", () => {
         400,
         "INVALID_REQUEST",
       ],
-      [await call(botsRoute, { code, token, body: { total: 5 } }), 404, "ROOM_NOT_FOUND"],
+      [await call(devRoute, { code, token, body: { type: "STATE" } }), 404, "ROOM_NOT_FOUND"],
     ];
     for (const [reply, status, errorCode] of cases) {
       expect(reply.status).toBe(status);

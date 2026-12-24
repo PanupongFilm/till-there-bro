@@ -69,3 +69,5 @@ export const ROOM_NAMES: Record<RoomId, string> = {
 };
 
 export const ROOM_IDS = Object.keys(ROOM_NAMES) as RoomId[];
+
+export const ROLES = Object.keys(ROLE_SIDE) as Role[];

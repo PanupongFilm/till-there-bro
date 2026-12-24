@@ -2,7 +2,7 @@ import { createHash, randomBytes, randomInt } from "node:crypto";
 import { RULES } from "@/game/config";
 import { applyAction, createGame } from "@/game/engine";
 import { cleanText, foldText, graphemes } from "@/game/text";
-import type { ActionBody, PlayerId } from "@/game/types";
+import type { ActionBody, PlayerId, Role } from "@/game/types";
 import { RoomError } from "./errors";
 import { getRedis } from "./redis";
 import {
@@ -31,6 +31,12 @@ export type Snapshot = {
 };
 export type Ticket = Snapshot & { code: string; token: string; playerId: PlayerId };
 
+export type DevCommand =
+  | { type: "ADD_BOTS"; total: number }
+  | { type: "START"; role?: Role; seed?: string }
+  | { type: "SKIP_PHASE" }
+  | { type: "SKIP_TO_ROOMS" };
+
 type Context = { me: Member; now: number };
 
 export class RoomService {
@@ -49,6 +55,7 @@ export class RoomService {
         members: [member],
         game: null,
         phaseStartedAt: now,
+        gameNo: 0,
         botsActed: [],
         pause: null,
       };
@@ -132,15 +139,28 @@ export class RoomService {
   }
 
   /** Dev only. The route checks that dev tools are on. */
-  async addBots(code: string, token: string, total: number): Promise<Snapshot> {
-    return this.asHost(code, token, (room, { now }) => {
-      if (room.game) throw new RoomError("GAME_STARTED");
-      for (let n = 1; room.members.length < Math.min(total, RULES.players.max); n++) {
-        const name = `บอท ${n}`;
-        if (room.members.some((m) => foldText(m.name) === name)) continue;
-        room.members.push({ id: newId(), name, tokenHash: "", isBot: true, joinedAt: now });
+  async dev(code: string, token: string, command: DevCommand): Promise<Snapshot> {
+    return this.asHost(code, token, (room, { me, now }) => {
+      if (command.type === "ADD_BOTS" || command.type === "START") {
+        if (room.game) throw new RoomError("GAME_STARTED");
+        if (command.type === "ADD_BOTS") addBots(room, command.total, now);
+        else deal(room, now, { ...command, playerId: me.id });
+        return;
+      }
+      if (!isPlaying(room)) throw new RoomError("GAME_NOT_STARTED");
+      if (command.type === "SKIP_PHASE") skipPhase(room, now);
+      else while (room.game!.closedVotes.length === 0 && room.game!.phase !== "ROOM_VOTE") {
+        skipPhase(room, now);
       }
     });
+  }
+
+  /** Dev only: everything, secrets included. */
+  async devState(code: string, token: string) {
+    const stored = await this.store.read(code);
+    if (!stored) throw new RoomError("ROOM_NOT_FOUND");
+    authenticate(stored.room, token);
+    return stored.room.game;
   }
 
   private asHost(code: string, token: string, change: (room: Room, context: Context) => void) {
@@ -199,15 +219,42 @@ export class RoomService {
   }
 }
 
-function deal(room: Room, now: number) {
+type DealOptions = { role?: Role; seed?: string; playerId?: PlayerId };
+
+function deal(room: Room, now: number, options: DealOptions = {}) {
   const { min, max } = RULES.players;
   if (room.members.length < min || room.members.length > max) {
     throw new RoomError("NOT_ENOUGH_PLAYERS");
   }
   const players = room.members.map(({ id, name }) => ({ id, name }));
-  room.game = createGame(players, randomBytes(16).toString("hex"), now);
+  const seed = options.seed || randomBytes(16).toString("hex");
+  room.game = createGame(players, seed, now);
+  room.gameNo += 1;
+  if (options.role) {
+    // Trade cards with whoever drew the wanted role.
+    const mine = room.game.players.find((p) => p.id === options.playerId)!;
+    const holder = room.game.players.find((p) => p.role === options.role);
+    if (!holder) throw new RoomError("INVALID_REQUEST");
+    [mine.role, holder.role] = [holder.role, mine.role];
+  }
   room.pause = null;
   startPhase(room, now);
+}
+
+function addBots(room: Room, total: number, now: number) {
+  for (let n = 1; room.members.length < Math.min(total, RULES.players.max); n++) {
+    const name = `บอท ${n}`;
+    if (room.members.some((m) => foldText(m.name) === name)) continue;
+    room.members.push({ id: newId(), name, tokenHash: "", isBot: true, joinedAt: now });
+  }
+}
+
+/** Ends the phase now, after giving the bots their turn. */
+function skipPhase(room: Room, now: number) {
+  room.pause = null;
+  room.game!.phaseEndsAt = now;
+  // Everyone counts as present, so a missing lost child does not stop the skip.
+  tick(room, Object.fromEntries(room.members.map((m) => [m.id, now])), now);
 }
 
 function authenticate(room: Room, token: string): Member {

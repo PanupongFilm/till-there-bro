@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { devToolsEnabled } from "@/server/env";
 import type { RoomView } from "@/server/room";
-import { RoomService, type Ticket } from "@/server/service";
+import { type DevCommand, RoomService, type Ticket } from "@/server/service";
 import { MemoryRoomStore } from "@/server/store";
 
 let now = 0;
@@ -204,7 +204,7 @@ describe("หลุดกลางเกม", () => {
 describe("บอท", () => {
   test("คนเดียวกับบอท 4 ตัวเล่นจนจบ แล้วเล่นใหม่ได้", async () => {
     const [host] = await lobby(1);
-    const filled = await service.addBots(host.code, host.token, 5);
+    const filled = await service.dev(host.code, host.token, { type: "ADD_BOTS", total: 5 });
     expect(filled.view!.members.filter((m) => m.isBot)).toHaveLength(4);
     await service.start(host.code, host.token);
     let current = await view(host);
@@ -223,7 +223,7 @@ describe("บอท", () => {
 
   test("รอ 1–3 วินาทีก่อนทำแอ็กชัน", async () => {
     const [host] = await lobby(1);
-    await service.addBots(host.code, host.token, 5);
+    await service.dev(host.code, host.token, { type: "ADD_BOTS", total: 5 });
     await service.start(host.code, host.token);
     now += 900;
     await view(host);
@@ -231,6 +231,24 @@ describe("บอท", () => {
     now += 2_100;
     await view(host);
     expect((await store.read(host.code))!.room.botsActed).toHaveLength(4);
+  });
+});
+
+describe("คำสั่ง Dev", () => {
+  test("เลือกบทและ seed เองได้ ข้ามช่วง และข้ามไป Phase 2", async () => {
+    const [host] = await lobby(1);
+    const dev = (command: DevCommand) => service.dev(host.code, host.token, command);
+    await dev({ type: "ADD_BOTS", total: 8 });
+    const started = await dev({ type: "START", role: "DOG", seed: "fixed" });
+    expect(started.view!.game!.me.private.role).toBe("DOG");
+    const { room } = (await store.read(host.code))!;
+    expect(room.game!.seed).toBe("fixed");
+    expect(room.game!.players.filter((p) => p.role === "DOG")).toHaveLength(1);
+    expect((await dev({ type: "SKIP_PHASE" })).view!.game!.phase).toBe("GHOST_SETUP");
+    expect((await dev({ type: "SKIP_TO_ROOMS" })).view!.game).toMatchObject({
+      phase: "ROOM_VOTE",
+      round: 6,
+    });
   });
 });
 
