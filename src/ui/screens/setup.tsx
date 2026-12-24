@@ -3,7 +3,6 @@
 import { ROOM_IDS } from "@/game/config";
 import type { RoomId } from "@/game/types";
 import { ROLES } from "../copy";
-import { Corridor } from "../corridor";
 import { useAction, useGame } from "../game-context";
 import { useDraft, useHold } from "../hooks";
 import { ROLE_ICONS } from "../icons";
@@ -27,13 +26,13 @@ export function RoleReveal() {
           {...holdProps}
         >
           <span className="card-back rounded-lg border-2 border-lamp/60">
-            <Art file="ui/card-back.webp" alt="" standIn={<Corridor />} className="absolute inset-0 rounded-md" priority />
+            <Art file="ui/card-back.webp" alt="" className="absolute inset-0 rounded-md" />
           </span>
           <span className="card-face overflow-hidden rounded-lg border-2 border-lamp bg-pitch">
             {/* Nothing secret stays in the page while the card is face down. */}
             {isHeld && (
               <>
-                <Art file={role.art} alt="" icon={ROLE_ICONS[mine.role]} className="absolute inset-0" priority />
+                <Art file={role.art} alt="" icon={ROLE_ICONS[mine.role]} className="absolute inset-0" />
                 <span
                   role="status"
                   className="absolute inset-x-0 bottom-0 grid gap-1 bg-gradient-to-t from-pitch from-60% to-transparent px-4 pt-14 pb-4 text-left text-sm leading-snug"

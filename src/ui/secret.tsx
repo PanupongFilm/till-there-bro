@@ -7,7 +7,8 @@ import { RULES } from "@/game/config";
 import { JAMS, ROLES } from "./copy";
 import { useGame } from "./game-context";
 import { useHold } from "./hooks";
-import { roomName } from "./parts";
+import { ROLE_ICONS } from "./icons";
+import { Art, roomName } from "./parts";
 
 /**
  * Everything private lives behind press-and-hold, and every role has the same
@@ -27,7 +28,8 @@ export function PeekButton({ className, children }: { className: string; childre
       {isHeld &&
         createPortal(
           <div className="pointer-events-none fixed inset-0 z-50 overflow-hidden bg-pitch px-6 pt-[max(1.75rem,env(safe-area-inset-top))]">
-            <div className="mx-auto max-w-md">
+            <SecretArt />
+            <div className="relative mx-auto max-w-md">
               <SecretNotes />
             </div>
           </div>,
@@ -35,6 +37,12 @@ export function PeekButton({ className, children }: { className: string; childre
         )}
     </>
   );
+}
+
+/** The player's own character, faint enough to read over. */
+function SecretArt() {
+  const { role } = useGame().game.me.private;
+  return <Art file={ROLES[role].art} alt="" icon={ROLE_ICONS[role]} className="absolute inset-0 mx-auto max-w-md opacity-25" />;
 }
 
 function SecretNotes() {

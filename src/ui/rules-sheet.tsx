@@ -1,8 +1,9 @@
 "use client";
 
 import { type ReactNode, useState } from "react";
-import { RULES } from "@/game/config";
+import { ROLES as ROLE_IDS, RULES } from "@/game/config";
 import { ROLES } from "./copy";
+import { RolePortrait } from "./parts";
 import { Sheet } from "./sheet";
 
 export function RulesButton({ className, children = "กฎย่อ" }: { className: string; children?: ReactNode }) {
@@ -57,10 +58,13 @@ function Rules() {
       <section>
         <h3 className="mb-1 font-semibold text-lamp">บทบาท</h3>
         <dl className="divide-y divide-seam/60">
-          {Object.values(ROLES).map((role) => (
-            <div key={role.name} className="py-2.5">
-              <dt className="font-semibold">{role.name}</dt>
-              <dd className="text-mist">{role.ability}</dd>
+          {ROLE_IDS.map((id) => (
+            <div key={id} className="flex gap-3 py-2.5">
+              <RolePortrait role={id} className="size-16" />
+              <div>
+                <dt className="font-semibold">{ROLES[id].name}</dt>
+                <dd className="text-mist">{ROLES[id].ability}</dd>
+              </div>
             </div>
           ))}
         </dl>

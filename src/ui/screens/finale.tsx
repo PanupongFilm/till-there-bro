@@ -6,7 +6,7 @@ import { ENDINGS, JAMS, ROLES, ROOM_ART, ROOM_KINDS } from "../copy";
 import { useAction, useGame } from "../game-context";
 import { HintWords } from "../hints";
 import { JAR_ICON, ROLE_ICONS, ROOM_ICONS } from "../icons";
-import { Art, Avatar, Button, ErrorText, Notice, PlayerChoices, roomName } from "../parts";
+import { Art, Button, ErrorText, Notice, PlayerChoices, RolePortrait, roomName } from "../parts";
 import { RoomGrid } from "../room-grid";
 
 /** Shows a tap at once, then follows the server. */
@@ -120,7 +120,7 @@ export function RoomResult() {
   return (
     <>
       <div className="door overflow-hidden rounded-lg border-2 border-seam">
-        <Art file={ROOM_ART[visit.room]} alt="" icon={ROOM_ICONS[visit.room]} className="aspect-[4/3]" priority />
+        <Art file={ROOM_ART[visit.room]} alt="" icon={ROOM_ICONS[visit.room]} className="aspect-[3/2]" />
       </div>
       <div className="after-door text-center" role="status">
         <p className="text-mist">{roomName(visit.room)}</p>
@@ -166,9 +166,7 @@ export function JarResult() {
   if (!sealed || !result) return null;
   return (
     <>
-      <div className="door mx-auto w-full max-w-60 overflow-hidden rounded-lg">
-        <Art file="ui/jar.webp" alt="ไหปิดผนึก" icon={JAR_ICON} className="aspect-square" priority />
-      </div>
+      <Art file="ui/jar.webp" alt="ไหปิดผนึก" icon={JAR_ICON} className="jar mx-auto aspect-square w-full max-w-56 bg-none" />
       <div className="after-door text-center" role="status">
         <p className="haunt text-5xl text-lamp">{nameOf(sealed.playerId)}</p>
         <p className="mt-1 text-lg">
@@ -213,7 +211,13 @@ export function GameOver() {
   return (
     <>
       <div className="door overflow-hidden rounded-lg border-2 border-seam">
-        <Art file={ending.art} alt="" icon={ROLE_ICONS[summary.winner === "STUDENTS" ? "STUDENT" : summary.winner]} className="aspect-[4/3]" priority />
+        <Art
+          file={ending.art}
+          fallback={ending.fallback}
+          alt=""
+          icon={ROLE_ICONS[summary.winner === "STUDENTS" ? "STUDENT" : summary.winner]}
+          className="aspect-[3/2] [&_img]:object-[50%_18%]"
+        />
       </div>
       <div className="after-door" role="status">
         <p className="haunt text-4xl text-lamp">{ending.title}</p>
@@ -226,9 +230,9 @@ export function GameOver() {
       <section>
         <h2 className="mb-1 font-semibold">ใครเป็นอะไร</h2>
         <ul className="divide-y divide-seam/60 border-y border-seam/60">
-          {order.map((id, index) => (
-            <li key={id} className="flex min-h-12 items-center gap-3 py-1.5">
-              <Avatar name={nameOf(id)} index={index} size="size-8" />
+          {order.map((id) => (
+            <li key={id} className="flex items-center gap-3 py-1.5">
+              <RolePortrait role={summary.roles[id]} className="size-12" />
               <span className="min-w-0 flex-1 truncate font-semibold">{nameOf(id)}</span>
               <span className={summary.roles[id] === "GHOST" ? "font-semibold text-blood" : "text-mist"}>
                 {ROLES[summary.roles[id]].name}

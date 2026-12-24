@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import type { Ticket } from "@/server/service";
 import { request } from "./api";
 import { DevPanel } from "./dev-panel";
@@ -10,7 +10,7 @@ import { GameShell } from "./game-shell";
 import { FIELD } from "./home";
 import { useWakeLock } from "./hooks";
 import { Lobby } from "./lobby";
-import { Building, Button, ErrorText, Notice } from "./parts";
+import { Building, Button, ErrorText, GatePage, Notice, preloadArt } from "./parts";
 import { rememberName, saveSession, useRememberedName, useSession } from "./session";
 import { useRoom } from "./use-room";
 
@@ -62,12 +62,14 @@ function JoinForm({ code, devTools, notice }: { code: string; devTools: boolean;
   }
 
   return (
-    <main className="mx-auto grid min-h-dvh max-w-md content-center gap-6 px-6 py-10">
-      <Building />
-      <div>
-        <p className="text-mist">เพื่อนเรียกคุณไปที่ห้อง</p>
-        <h1 className="text-5xl font-semibold tracking-widest text-lamp">{code}</h1>
-      </div>
+    <GatePage
+      heading={
+        <>
+          <p className="text-bone/85">เพื่อนเรียกคุณไปที่ห้อง</p>
+          <h1 className="text-5xl font-semibold tracking-widest text-lamp">{code}</h1>
+        </>
+      }
+    >
       {notice && <Notice>{notice}</Notice>}
       <form onSubmit={join} className="grid gap-3">
         <label className="grid gap-1">
@@ -88,7 +90,7 @@ function JoinForm({ code, devTools, notice }: { code: string; devTools: boolean;
       <Link href="/" className="w-fit py-2 text-mist underline underline-offset-4">
         กลับหน้าแรก
       </Link>
-    </main>
+    </GatePage>
   );
 }
 
@@ -102,6 +104,7 @@ type RoomProps = {
 function Room({ code, token, devTools, onLeave }: RoomProps) {
   const { view, clockOffset, isReconnecting, ended, send } = useRoom(code, token);
   useWakeLock(view !== null);
+  useEffect(preloadArt, []);
 
   if (ended) {
     return (

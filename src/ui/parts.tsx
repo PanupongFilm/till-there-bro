@@ -2,16 +2,19 @@
 
 import { type LucideIcon, ImageOff } from "lucide-react";
 import Image from "next/image";
-import { type ComponentProps, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
 import { ROOM_NAMES } from "@/game/config";
-import type { PlayerStatus, RoomId } from "@/game/types";
+import type { PlayerStatus, Role, RoomId } from "@/game/types";
+import { ROLES, ROOM_ART } from "./copy";
+import { ROLE_ICONS } from "./icons";
 
 export type Mood = "corridor" | "night" | "signal" | "verdict";
 
-/** Fixed scenery behind the content. */
-export function Building({ mood = "corridor" }: { mood?: Mood }) {
+/** Fixed scenery behind the content. `hasSchool` adds the cover picture, dimmed. */
+export function Building({ mood = "corridor", hasSchool = false }: { mood?: Mood; hasSchool?: boolean }) {
   return (
     <div className="building" data-mood={mood} aria-hidden>
+      {hasSchool && <Art file="ui/cover.webp" alt="" className="absolute inset-0 opacity-35" />}
       {mood === "night" && (
         <>
           <span className="eyes" style={{ top: "24%", left: "80%" }}><i /><i /></span>
@@ -59,50 +62,97 @@ export function ErrorText({ children }: { children: string | null }) {
 
 type ArtProps = {
   file: string;
+  /** Another picture to show while the file does not exist. */
+  fallback?: string;
   alt: string;
   icon?: LucideIcon;
-  /** Drawn instead of the icon while the file is missing. */
-  standIn?: ReactNode;
   className?: string;
-  priority?: boolean;
+  /** Loads before anything else on the page. */
+  preload?: boolean;
 };
 
-/** A picture from public/art, or an icon until the file exists. */
-export function Art({ file, alt, icon: Icon = ImageOff, standIn, className = "", priority }: ArtProps) {
-  const [isMissing, setMissing] = useState(false);
+/** A picture from public/art, or an icon when it cannot be loaded. */
+export function Art({ file, fallback, alt, icon: Icon = ImageOff, className = "", preload }: ArtProps) {
+  const [failed, setFailed] = useState<string[]>([]);
   const image = useRef<HTMLImageElement>(null);
-  useEffect(() => {
+  const source = [file, fallback].find((name) => name && !failed.includes(name));
+  const fail = () => source && setFailed((old) => [...old, source]);
+  const checkEarlyFailure = useEffectEvent(() => {
     // The error event may have fired before React was listening.
     const element = image.current;
-    if (element?.complete && element.naturalWidth === 0) queueMicrotask(() => setMissing(true));
-  }, []);
+    if (element?.complete && element.naturalWidth === 0) queueMicrotask(fail);
+  });
+  useEffect(() => checkEarlyFailure(), [source]);
   return (
     <span className={`art ${className}`}>
-      {isMissing ? (
-        <span
-          role="img"
-          aria-label={alt}
-          className="absolute inset-0 flex flex-col items-center justify-center gap-2 text-mist/70"
-        >
-          {standIn ?? <Icon className="size-1/4 max-h-20 max-w-20 min-h-5 min-w-5" strokeWidth={1.2} />}
-          {process.env.NODE_ENV === "development" && (
-            <span className="absolute top-1 left-2 text-[10px] opacity-70">{file}</span>
-          )}
-        </span>
-      ) : (
+      {source ? (
         <Image
+          key={source}
           ref={image}
-          src={`/art/${file}`}
+          src={`/art/${source}`}
           alt={alt}
           fill
           unoptimized
-          priority={priority}
+          {...(preload ? { preload } : { loading: "eager" })}
           draggable={false}
-          onError={() => setMissing(true)}
+          onError={fail}
         />
+      ) : (
+        <span role="img" aria-label={alt} className="absolute inset-0 grid place-items-center text-mist/70">
+          <Icon className="size-1/4 max-h-20 max-w-20 min-h-5 min-w-5" strokeWidth={1.2} />
+        </span>
       )}
     </span>
   );
+}
+
+/** Head and shoulders of a role. Only for places where roles are public. */
+export function RolePortrait({ role, className }: { role: Role; className: string }) {
+  return (
+    <Art
+      file={ROLES[role].art}
+      alt=""
+      icon={ROLE_ICONS[role]}
+      className={`shrink-0 rounded-md [&_img]:origin-[50%_22%] [&_img]:scale-150 [&_img]:object-top ${className}`}
+    />
+  );
+}
+
+/** The school gate at night, with a heading in the sky and a form at the bottom. */
+export function GatePage({ heading, children }: { heading: ReactNode; children: ReactNode }) {
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col">
+      <Building />
+      <div className="relative min-h-72 flex-1">
+        <Art
+          file="ui/cover.webp"
+          alt="เด็กนักเรียนสี่คนกับหมาหนึ่งตัวส่องไฟฉายเข้าไปในโรงเรียนตอนกลางคืน"
+          className="gate absolute inset-x-0 top-0 -bottom-16"
+          preload
+        />
+        <div className="relative px-6 pt-[max(1.75rem,env(safe-area-inset-top))]">{heading}</div>
+      </div>
+      <div className="relative grid gap-3 px-6 pb-[max(1.5rem,env(safe-area-inset-bottom))]">{children}</div>
+    </main>
+  );
+}
+
+const preloaded: HTMLImageElement[] = [];
+
+/** Fetches every picture once, the same for every player, so none pops in late. */
+export function preloadArt() {
+  if (preloaded.length > 0) return;
+  const files = [
+    "ui/card-back.webp",
+    "ui/jar.webp",
+    ...Object.values(ROOM_ART),
+    ...Object.values(ROLES).map((role) => role.art),
+  ];
+  for (const file of files) {
+    const image = new window.Image();
+    image.src = `/art/${file}`;
+    preloaded.push(image);
+  }
 }
 
 const AVATAR_COLORS = ["#7fb6a6", "#d9a05b", "#8fa8d6", "#c98ba0", "#a9b665", "#b595d1", "#d6857a", "#6fb3c4"];

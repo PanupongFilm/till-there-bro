@@ -68,7 +68,8 @@ export const JAMS: Record<JamMode, string> = {
   REPLACE: "เขียนแทน",
 };
 
-export const ENDINGS: Record<Side, { title: string; story: string; art: string }> = {
+/** `fallback` is shown until the ending has its own picture. */
+export const ENDINGS: Record<Side, { title: string; story: string; art: string; fallback?: string }> = {
   STUDENTS: {
     title: "ฝั่งนักเรียนชนะ",
     story: "ฟ้าสางแล้ว เพื่อนกลับมา และไหใบนั้นปิดสนิท",
@@ -78,11 +79,13 @@ export const ENDINGS: Record<Side, { title: string; story: string; art: string }
     title: "วิญญาณร้ายชนะ",
     story: "ไฟฉายดับลงทีละดวง คืนนี้อาคารเรียนมีผีเพิ่มขึ้นอีก",
     art: "endings/spirit.webp",
+    fallback: ROLES.GHOST.art,
   },
   TROUBLEMAKER: {
     title: "เด็กมีปัญหาชนะ",
     story: "เปิดฝาไหมาเจอแต่เสียงหัวเราะ พวกคุณโดนหลอกเข้าเต็ม ๆ",
     art: "endings/troublemaker.webp",
+    fallback: ROLES.TROUBLEMAKER.art,
   },
 };
 

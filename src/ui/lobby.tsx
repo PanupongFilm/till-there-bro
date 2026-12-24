@@ -53,7 +53,7 @@ export function Lobby({ room, send, onLeave }: Props) {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-6 px-5 pt-[max(1.5rem,env(safe-area-inset-top))]">
-      <Building />
+      <Building hasSchool />
       <section className="flex items-center justify-between gap-4">
         <div>
           <h1 className="text-mist">รหัสห้อง</h1>

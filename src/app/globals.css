@@ -262,6 +262,34 @@ select {
   object-fit: cover;
 }
 
+/* The cover picture melts into the page below it. */
+.gate {
+  background: none;
+  mask-image: linear-gradient(black 68%, transparent);
+}
+.gate img {
+  object-position: 50% 75%;
+}
+@media (min-width: 480px) {
+  .gate {
+    mask-image:
+      linear-gradient(black 68%, transparent),
+      linear-gradient(90deg, transparent, black 14% 86%, transparent);
+    mask-composite: intersect;
+  }
+}
+
+/* The sealed jar rocks a little. Whatever is inside is not happy. */
+.jar img {
+  transform-origin: 50% 92%;
+  animation: rattle 3.4s infinite;
+}
+@keyframes rattle {
+  0%, 62%, 86%, 100% { transform: none; }
+  65%, 73%, 81% { transform: rotate(-2.2deg); }
+  69%, 77% { transform: rotate(2.2deg); }
+}
+
 /* ---------- Role card ---------- */
 
 .card-scene {
